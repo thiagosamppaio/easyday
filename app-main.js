@@ -9,7 +9,7 @@ import './tela-tarefas.js';
 import './tela-pacientes.js';
 import './tela-servicos.js';
 import './tela-busca.js';
-import { formNome, importarArquivo, instalacao } from './tela-mais.js';
+import { formNome, importarArquivo, instalacao, backupAutomatico, backupDrive } from './tela-mais.js';
 
 const NAV = [['inicio', 'home', 'Início'], ['agenda', 'cal', 'Agenda'], ['tarefas', 'tasks', 'Tarefas'], ['mais', 'more', 'Mais']];
 
@@ -31,6 +31,7 @@ function render() {
 app.render = render;
 window.__agenda = app; // facilita testes e diagnóstico
 app.aposSalvar = agendarSincronizacao;
+addEventListener('pagehide', () => sincronizarAlarmes());
 app.erroSalvar = () => aviso('Não foi possível salvar. Exporte um backup.');
 
 acoes.tab = el => {
@@ -80,13 +81,13 @@ async function iniciar() {
   const origem = await carregar();
   document.body.classList.remove('carregando');
   render();
-  verificar(); sincronizarAlarmes();
+  verificar(); sincronizarAlarmes(); setTimeout(() => { backupAutomatico(); backupDrive(); }, 2000);
   if (origem === 'v1') aviso('Seus dados foram migrados para a nova versão');
   if (!app.db.cfg.boas) setTimeout(formNome, 300);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
-    verificar(); sincronizarAlarmes();
+    if (document.hidden) { sincronizarAlarmes(); return; } // garante os alarmes antes de o app ir para o fundo
+    verificar(); sincronizarAlarmes(); backupAutomatico(); backupDrive();
     if (!sheetAberta() && (app.st.tab === 'inicio' || app.st.tab === 'agenda')) render();
   });
   let diaAtual = today();

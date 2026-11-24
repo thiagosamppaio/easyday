@@ -22,6 +22,8 @@ export const inicioSemana = s => { const d = parse(s); d.setDate(d.getDate() - (
 export const inicioMes = s => s.slice(0, 8) + '01';
 export const fimMes = s => { const d = parse(inicioMes(s)); d.setMonth(d.getMonth() + 1); d.setDate(0); return iso(d); };
 export const addMeses = (s, n) => { const d = parse(inicioMes(s)); d.setMonth(d.getMonth() + n); return iso(d); };
+/** Primeiro dia da semana na tela: domingo (padrão, como no Google Agenda) ou segunda. */
+export const inicioSemanaTela = (s, domingo) => { if (!domingo) return inicioSemana(s); const d = parse(s); d.setDate(d.getDate() - d.getDay()); return iso(d); };
 export const proximaSegunda = s => addDays(inicioSemana(s), 7);
 
 export const DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -47,6 +49,39 @@ export const TIPO = { compromisso: 'Compromisso', atendimento: 'Atendimento', at
 /** Tipos de item ligados a um paciente. */
 export const COM_PAC = t => t === 'atendimento';
 export const STL = { realizado: 'Realizado', faltou: 'Faltou', desmarcou: 'Desmarcou' };
+/** Situação de compromissos e atividades (não são atendimentos). */
+export const STL_GERAL = { realizado: 'Realizado', naofeito: 'Não realizado' };
+export const rotuloStatus = s => STL[s] || STL_GERAL[s] || s;
+/** Ocorrência que não aconteceu (não conta horas nem conflitos). */
+export const naoAconteceu = o => o.status === 'desmarcou' || o.status === 'naofeito';
+
+// ---------- feriados nacionais (Brasil) ----------
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${pad(mes)}-${pad(dia)}`;
+}
+const cacheFeriados = {};
+/** Feriados nacionais e pontos facultativos nacionais do ano: { 'AAAA-MM-DD': { nome, facultativo } }. */
+export function feriadosDoAno(ano) {
+  if (cacheFeriados[ano]) return cacheFeriados[ano];
+  const f = {}, fixo = (md, nome) => { f[`${ano}-${md}`] = { nome, facultativo: false }; }, p = pascoa(ano);
+  fixo('01-01', 'Confraternização Universal'); fixo('04-21', 'Tiradentes'); fixo('05-01', 'Dia do Trabalho');
+  fixo('09-07', 'Independência do Brasil'); fixo('10-12', 'Nossa Senhora Aparecida'); fixo('11-02', 'Finados');
+  fixo('11-15', 'Proclamação da República');
+  if (ano >= 2024) fixo('11-20', 'Dia Nacional de Zumbi e da Consciência Negra');
+  fixo('12-25', 'Natal');
+  f[addDays(p, -2)] = { nome: 'Sexta-feira Santa', facultativo: false };
+  f[addDays(p, -48)] = { nome: 'Carnaval', facultativo: true };
+  f[addDays(p, -47)] = { nome: 'Carnaval', facultativo: true };
+  f[addDays(p, -46)] = { nome: 'Quarta-feira de Cinzas (até as 14h)', facultativo: true };
+  f[addDays(p, 60)] = { nome: 'Corpus Christi', facultativo: true };
+  return (cacheFeriados[ano] = f);
+}
+/** Feriado do dia (ou null). Respeita a opção de mostrar feriados. */
+export const feriado = (dia, ativo = true) => ativo ? feriadosDoAno(+dia.slice(0, 4))[dia] || null : null;
+export const textoFeriado = f => f.facultativo ? 'Ponto facultativo: ' + f.nome : 'Feriado nacional: ' + f.nome;
 /** Dias desde o último backup (null se nunca fez). */
 export const diasSemBackup = cfg => cfg.backup && cfg.backup.ultimo ? Math.floor((Date.now() - cfg.backup.ultimo) / 864e5) : null;
 export const emailValido = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());

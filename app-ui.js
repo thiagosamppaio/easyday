@@ -1,5 +1,5 @@
 // Componentes de interface compartilhados: registro de ações, folha inferior, avisos, chips e cartões.
-import { $, esc, ic, uid, today, fmtRel, fmtShort, ESFERA, PRIO, STATUS, STL, TIPO, CORES } from './app-util.js';
+import { $, esc, ic, uid, today, fmtRel, fmtShort, ESFERA, PRIO, STATUS, STL, TIPO, CORES, rotuloStatus, naoAconteceu } from './app-util.js';
 import { app, servico, salvar, desfazer, tocar } from './app-dados.js';
 import { servicosVisiveis, evTitulo, atrasada } from './app-regras.js';
 
@@ -84,12 +84,12 @@ acoes.esfera = () => {
 export function cartaoOcorrencia(o, conflitos, opts = {}) {
   const ev = o.ev, s = servico(ev.servico);
   const meta = [ev.tipo !== 'compromisso' ? TIPO[ev.tipo] : '', s ? esc(s.nome) : '', ev.local ? esc(ev.local) : ''].filter(Boolean).join(' · ');
-  const conf = conflitos && conflitos.has(o.chave) && o.status !== 'desmarcou';
-  return `<button class="card ev ${o.status === 'desmarcou' ? 'off' : ''}" data-act="ocorrencia" data-id="${ev.id}" data-orig="${o.orig}" style="--c:${s ? s.cor : 'var(--line)'}">
+  const conf = conflitos && conflitos.has(o.chave) && !naoAconteceu(o);
+  return `<button class="card ev ${naoAconteceu(o) ? 'off' : ''} ${o.status === 'realizado' ? 'feito' : ''}" data-act="ocorrencia" data-id="${ev.id}" data-orig="${o.orig}" style="--c:${s ? s.cor : 'var(--line)'}">
   <div class="time"><b>${o.ini}</b><span>${o.fim || ''}</span></div>
   <div class="body"><div class="t">${esc(evTitulo(ev))}</div><div class="meta">${opts.data ? `<span>${fmtRel(o.data)}</span>${meta ? ' · ' : ''}` : ''}${meta}${ev.rep !== 'nao' ? ic('rep') : ''}${ev.lembrete >= 0 ? ic('bell') : ''}${o.movida ? '<span class="pill">remarcado</span>' : ''}</div></div>
   ${conf ? `<span class="warn" title="Conflito de horário">${ic('alert')}</span>` : ''}
-  ${o.status ? `<span class="st st-${o.status}">${STL[o.status]}</span>` : ''}</button>`;
+  ${o.status ? `<span class="st st-${o.status}">${rotuloStatus(o.status)}</span>` : ''}</button>`;
 }
 /** Linha de tarefa com caixa de conclusão. */
 export function linhaTarefa(t) {

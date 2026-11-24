@@ -1,6 +1,6 @@
 // Regras de negócio: ocorrências de compromissos (com repetição e remarcação),
 // conflitos, filtros, tarefas, captura rápida, busca e indicadores.
-import { iso, addDays, parse, dayDiff, today, minutos, at, norm, iniciais, STATUS, PRIO_ORDEM, fmtDM, inicioSemana } from './app-util.js';
+import { iso, addDays, parse, dayDiff, today, minutos, at, norm, iniciais, STATUS, PRIO_ORDEM, fmtDM, inicioSemana, naoAconteceu } from './app-util.js';
 import { app, servico, paciente } from './app-dados.js';
 
 // ---------- filtros globais (esfera pessoal/profissional + serviço) ----------
@@ -89,7 +89,7 @@ const sobrepoe = (a, b) => a.data === b.data && minutos(a.ini) < minutos(b.ini) 
 /** Conjunto de chaves de ocorrências que se sobrepõem a outra no mesmo dia. */
 export function chavesEmConflito(ocs) {
   const ids = new Set();
-  const at_ = ocs.filter(o => o.status !== 'desmarcou');
+  const at_ = ocs.filter(o => !naoAconteceu(o));
   for (let i = 0; i < at_.length; i++) for (let j = i + 1; j < at_.length; j++) {
     if (at_[j].data !== at_[i].data) continue;
     if (sobrepoe(at_[i], at_[j])) { ids.add(at_[i].chave); ids.add(at_[j].chave); }
@@ -105,7 +105,7 @@ export function conflitosDe(cand, ignorarId) {
   const tmp = Object.assign({ id: '__cand', occ: {} }, cand);
   const ate = tmp.rep === 'nao' ? tmp.data : (tmp.ate && tmp.ate < addDays(tmp.data, 60) ? tmp.ate : addDays(tmp.data, 60));
   const minhas = ocorrenciasDe([tmp], tmp.data, ate);
-  const outras = ocorrenciasDe(app.db.eventos.filter(e => e.id !== ignorarId), tmp.data, ate).filter(o => o.status !== 'desmarcou');
+  const outras = ocorrenciasDe(app.db.eventos.filter(e => e.id !== ignorarId), tmp.data, ate).filter(o => !naoAconteceu(o));
   const res = [];
   for (const m of minhas) for (const o of outras) if (sobrepoe(m, o)) res.push(o);
   return res;
@@ -248,7 +248,7 @@ export function resumo(de, ate) {
   const at_ = ocs.filter(o => o.ev.tipo === 'atendimento');
   const r = {
     ocorrencias: ocs.length,
-    minutos: ocs.filter(o => o.status !== 'desmarcou').reduce((s, o) => s + duracaoMin(o), 0),
+    minutos: ocs.filter(o => !naoAconteceu(o)).reduce((s, o) => s + duracaoMin(o), 0),
     concluidas: concl.length,
     previstas: previstas.length,
     previstasConcluidas: previstas.filter(t => t.status === 'concluida').length,

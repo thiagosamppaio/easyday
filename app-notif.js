@@ -59,10 +59,10 @@ export function lembretesFuturos(dias = 30) {
     out.push({ id: hashId(o.chave + (o.movida ? '>' + o.data + o.ini : '')), ...p, titulo: evTitulo(ev, true), texto: textoQuando(ev.lembrete, o.ini) + (s ? ' · ' + s.nome : '') + (ev.local ? ' · ' + ev.local : '') });
   }
   for (const t of app.db.tarefas) {
-    if (!aberta(t) || !(t.lembrete >= 0) || !t.prazo || !t.hora) continue;
-    const p = proximoToque(at(t.prazo, t.hora).getTime() - t.lembrete * 60000, t.repLemb, agora);
+    if (!aberta(t) || !(t.lembrete >= 0) || !t.prazo) continue;
+    const p = proximoToque(at(t.prazo, t.hora || HORA_SEM_HORARIO).getTime() - t.lembrete * 60000, t.repLemb, agora);
     if (!p || p.quando > limite) continue;
-    out.push({ id: hashId('t' + t.id + '@' + t.prazo + t.hora), ...p, titulo: t.titulo, texto: 'Tarefa · prazo ' + fmtShort(t.prazo) + ' às ' + t.hora });
+    out.push({ id: hashId('t' + t.id + '@' + t.prazo + t.hora), ...p, titulo: t.titulo, texto: 'Tarefa · prazo ' + fmtShort(t.prazo) + (t.hora ? ' às ' + t.hora : '') });
   }
   out.push(...alertasDeAtraso(agora, Math.min(dias, 14)), ...alertasDeBackup(agora));
   return out.sort((a, b) => a.quando - b.quando).slice(0, 300);
@@ -129,10 +129,17 @@ function verificarAtraso(agora) {
   avisar(ts.length === 1 ? 'Tarefa atrasada' : ts.length + ' tarefas atrasadas', ts.length === 1 ? ts[0].titulo : ts.slice(0, 3).map(t => t.titulo).join(' · ') + (ts.length > 3 ? ' …' : ''), 'atraso',
     () => { if (acoes.irAtrasadas) acoes.irAtrasadas(); });
 }
+/** Tarefa com prazo mas sem horário: o lembrete usa este horário do dia do prazo. */
+export const HORA_SEM_HORARIO = '08:00';
 function hashId(s) { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (Math.abs(h) % 2000000000) + 1; }
 let syncT;
 export function agendarSincronizacao() { if (!app.nativo) return; clearTimeout(syncT); syncT = setTimeout(sincronizarAlarmes, 800); }
-export function sincronizarAlarmes() { if (!app.nativo) return; try { app.nativo.agendar(JSON.stringify(lembretesFuturos())); } catch (e) { /* ignora */ } }
+export function sincronizarAlarmes() {
+  if (!app.nativo) return;
+  clearTimeout(syncT);
+  const forte = app.db.cfg.somForte !== false;
+  try { app.nativo.agendar(JSON.stringify(lembretesFuturos().map(x => forte ? Object.assign(x, { forte: true }) : x))); } catch (e) { /* ignora */ }
+}
 
 function avisados() { try { return JSON.parse(localStorage.getItem(NKEY)) || {}; } catch (e) { return {}; } }
 // alertas que se repetem: { chave: { n: vezes que tocou, ult: último toque, ok: visto } }
@@ -170,10 +177,10 @@ export function verificar() {
     } else if (rl && enviados[k]) repetirSeDevido(k, rl, quando, agora, tocar);
   }
   for (const t of app.db.tarefas) {
-    if (!aberta(t) || !(t.lembrete >= 0) || !t.prazo || !t.hora) continue;
-    const ini = at(t.prazo, t.hora).getTime(), quando = ini - t.lembrete * 60000, k = 't' + t.id + '@' + t.prazo + t.hora;
+    if (!aberta(t) || !(t.lembrete >= 0) || !t.prazo) continue;
+    const ini = at(t.prazo, t.hora || HORA_SEM_HORARIO).getTime(), quando = ini - t.lembrete * 60000, k = 't' + t.id + '@' + t.prazo + t.hora;
     const rl = Number(t.repLemb) || 0;
-    const tocar = () => avisar(t.titulo, 'Tarefa · prazo ' + (t.prazo === t0 ? 'hoje' : fmtShort(t.prazo)) + ' às ' + t.hora, k, () => acoes.tarefa && acoes.tarefa({ dataset: { id: t.id } }), rl ? () => marcarVistoWeb(k) : null);
+    const tocar = () => avisar(t.titulo, 'Tarefa · prazo ' + (t.prazo === t0 ? 'hoje' : fmtShort(t.prazo)) + (t.hora ? ' às ' + t.hora : ''), k, () => acoes.tarefa && acoes.tarefa({ dataset: { id: t.id } }), rl ? () => marcarVistoWeb(k) : null);
     if (agora >= quando && agora < (rl ? quando + (MAX_REP_LEMB + 1) * rl * 60000 : ini + 30 * 60000) && !enviados[k]) {
       enviados[k] = agora; mudou = true;
       if (rl) { const r = repeticoes(); r[k] = { n: 1, ult: agora, ok: 0 }; guardarRep(r); }

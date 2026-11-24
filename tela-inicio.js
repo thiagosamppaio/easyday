@@ -1,5 +1,5 @@
 // Início (painel do dia) e captura rápida.
-import { esc, ic, uid, today, addDays, fmtLong, fmtShort, fmtRel, fmtHoras, addMin, minutos, DOW, PRIO, plural, diasSemBackup } from './app-util.js';
+import { esc, ic, uid, today, addDays, fmtLong, fmtShort, fmtRel, fmtHoras, addMin, minutos, DOW, PRIO, plural, diasSemBackup, naoAconteceu, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, tocar } from './app-dados.js';
 import { ocorrenciasDoDia, chavesEmConflito, conflitosDe, aberta, atrasada, venceEmBreve, ordTarefa, passaFiltro, resumo, semanaAtual, interpretar, evTitulo, hist } from './app-regras.js';
 import { acoes, forms, telas, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, saudacao, cabecalhoTela } from './app-ui.js';
@@ -8,9 +8,9 @@ import { pedirPermissao } from './app-notif.js';
 function render() {
   const t0 = today(), agora = new Date(), mAgora = agora.getHours() * 60 + agora.getMinutes();
   const ocs = ocorrenciasDoDia(t0), conf = chavesEmConflito(ocs);
-  const ativas = ocs.filter(o => o.status !== 'desmarcou');
-  const emCurso = ativas.find(o => minutos(o.ini) <= mAgora && mAgora < minutos(o.fim || addMin(o.ini, 30)));
-  const proximo = ativas.find(o => minutos(o.ini) > mAgora);
+  const ativas = ocs.filter(o => !naoAconteceu(o)), pend = ativas.filter(o => o.status !== 'realizado');
+  const emCurso = pend.find(o => minutos(o.ini) <= mAgora && mAgora < minutos(o.fim || addMin(o.ini, 30)));
+  const proximo = pend.find(o => minutos(o.ini) > mAgora);
   const tarefas = app.db.tarefas.filter(passaFiltro);
   const atr = tarefas.filter(t => atrasada(t, t0)).sort(ordTarefa);
   const hoje = tarefas.filter(t => aberta(t) && t.prazo === t0).sort(ordTarefa);
@@ -57,7 +57,7 @@ function render() {
   const primeiro = !app.db.eventos.length && !app.db.tarefas.length;
   return `${cabecalhoTela(saudacao(), fmtLong(t0))}${chips()}
   ${primeiro ? `<div class="card boasvindas"><b>Comece por aqui</b><p>Toque no <b>+</b> e escreva algo como <i>"amanhã 14h reunião"</i>. Em <b>Mais › Serviços</b> você cria suas frentes de atuação, cada uma com sua cor.</p></div>` : ''}
-  ${cardAgora}${tiles}${faixaBackup()}<div class="grade">${blocoHoje}${blocoTarefas}${blocoSemana}</div>`;
+  ${faixaFeriados(t0)}${cardAgora}${tiles}${faixaBackup()}<div class="grade">${blocoHoje}${blocoTarefas}${blocoSemana}</div>`;
 }
 telas.inicio = { render };
 
@@ -130,4 +130,15 @@ function faixaBackup() {
   const temDados = app.db.eventos.length + app.db.tarefas.length + app.db.pacientes.length > 0;
   const d = diasSemBackup(c); if (!temDados || (d !== null && d < 7)) return '';
   return `<button class="banner" data-act="enviarBackup">${ic('save')}<span>${d === null ? 'Você ainda não fez backup da agenda.' : `Seu último backup foi há ${d} dias.`} Toque para enviar ao seu e-mail.</span></button>`;
+}
+
+/** Feriado hoje ou nos próximos 7 dias (nacionais e pontos facultativos). */
+function faixaFeriados(t0) {
+  if (app.db.cfg.feriados === false) return '';
+  for (let i = 0; i <= 7; i++) {
+    const d = addDays(t0, i), f = feriado(d); if (!f) continue;
+    const quando = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : fmtShort(d);
+    return `<div class="fer-faixa ${f.facultativo ? 'fac' : ''}">${ic('cal')}<span><b>${quando}</b> · ${esc(textoFeriado(f))}</span></div>`;
+  }
+  return '';
 }

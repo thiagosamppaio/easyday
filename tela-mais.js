@@ -25,17 +25,26 @@ function render() {
 
   <h2>Lembretes</h2><div class="sec">
    <div class="item"><div class="grow"><div class="t">Notificações</div><div class="meta">${pTxt}</div></div>${perm === 'default' || (nat && perm === 'denied') ? `<button class="chip on" data-act="permissao">${perm === 'denied' ? 'Abrir ajustes' : 'Ativar'}</button>` : ''}</div>
-   <button class="item" data-act="testeAlerta">${ic('bell')}<div class="grow">Testar alerta</div></button>
+   ${nat ? `<div class="item"><div class="grow"><div class="t">Som forte</div><div class="meta">Usa o toque de alarme do celular, mais alto e mais longo que o de notificação</div></div><label class="tog"><input type="checkbox" data-cfg="somForte" ${db.cfg.somForte !== false ? 'checked' : ''}><span></span></label></div>
+   <button class="item" data-act="ajustesSom">${ic('gear')}<div class="grow"><div class="t">Escolher o som</div><div class="meta">Abre os ajustes do Android para este alerta (toque, vibração, tela bloqueada)</div></div>${ic('ext')}</button>
+   ${bateriaItem()}` : ''}
+   <button class="item" data-act="testeAlerta">${ic('bell')}<div class="grow"><div class="t">Testar alerta agora</div></div></button>
+   ${nat ? `<button class="item" data-act="testeFechado">${ic('clock')}<div class="grow"><div class="t">Testar com o app fechado</div><div class="meta">O alerta toca em 1 minuto; feche o app e bloqueie a tela</div></div></button>` : ''}
    <button class="item" data-act="cfgAtraso">${ic('alert')}<div class="grow"><div class="t">Tarefas atrasadas</div><div class="meta">${textoAtraso(db.cfg.atraso)}</div></div>${ic('r')}</button>
    <button class="item" data-act="lembretesPadrao">${ic('clock')}<div class="grow"><div class="t">Lembrete padrão</div><div class="meta">${Object.entries(TIPO).map(([k, v]) => v + ': ' + LEMB[String(db.cfg.lembretePadrao[k])].toLowerCase()).join(' · ')} · Tarefa: ${LEMB[String(db.cfg.lembretePadrao.tarefa)].toLowerCase()}</div></div>${ic('r')}</button>
   </div>
-  <p class="note">${nat ? 'Os alertas chegam mesmo com o app fechado e o celular bloqueado. Se o celular economiza bateria de forma agressiva, deixe o app como <b>Sem restrições</b> nos ajustes de bateria.' : 'Os alertas tocam quando o app está aberto ou foi usado há pouco. Para alarme garantido com o celular bloqueado, use o APK ou o botão <b>Google Agenda</b> no compromisso.'}</p>
+  <p class="note">${nat ? 'Os alertas chegam mesmo com o app fechado e o celular bloqueado. O volume segue o <b>volume de notificações</b> do celular, e o modo <b>Não perturbe</b> silencia os alertas. Use <b>Testar com o app fechado</b> para conferir.' : 'Os alertas tocam quando o app está aberto ou foi usado há pouco. Para alarme garantido com o celular bloqueado, use o APK ou o botão <b>Google Agenda</b> no compromisso.'}</p>
+
+  <h2>Agenda</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Semana começa no domingo</div><div class="meta">Como no Google Agenda. Desligado, começa na segunda</div></div><label class="tog"><input type="checkbox" data-cfg="semanaDomingo" ${db.cfg.semanaDomingo !== false ? 'checked' : ''}><span></span></label></div><div class="item"><div class="grow"><div class="t">Mostrar feriados nacionais</div><div class="meta">Feriados e pontos facultativos nacionais na agenda e na tela inicial</div></div><label class="tog"><input type="checkbox" data-cfg="feriados" ${db.cfg.feriados !== false ? 'checked' : ''}><span></span></label></div></div>
+  <p class="note">Feriados estaduais e municipais não entram; se precisar, crie um compromisso.</p>
 
   <h2>Privacidade</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Modo discreto</div><div class="meta">Mostra só as iniciais dos pacientes na tela</div></div><label class="tog"><input type="checkbox" data-cfg="discreto" ${db.cfg.discreto ? 'checked' : ''}><span></span></label></div></div>
-  <p class="note">Seus dados ficam só neste aparelho e não vão para a internet. Cada pessoa que instala o app tem a própria agenda. Nas notificações, pacientes aparecem sempre por iniciais.</p>
+  <p class="note">Seus dados ficam neste aparelho. Só vão para a internet os backups que você enviar ao seu e-mail ou ao seu Google Drive. Cada pessoa que instala o app tem a própria agenda. Nas notificações, pacientes aparecem sempre por iniciais.</p>
 
   <h2>Backup e segurança</h2><div class="sec">
    <button class="item" data-act="enviarBackup">${ic('send')}<div class="grow"><div class="t">Enviar backup por e-mail</div><div class="meta">${textoBackup(db.cfg)}</div></div></button>
+   ${nat ? itemDrive(db.cfg.backup) : ''}
+   ${nat ? itemAuto(db.cfg.backup) : ''}
    <button class="item" data-act="exportar">${ic('save')}<div class="grow"><div class="t">Salvar backup no aparelho</div><div class="meta">Gera um arquivo com todos os dados</div></div></button>
    <button class="item" data-act="importar">${ic('rep')}<div class="grow"><div class="t">Restaurar de arquivo</div><div class="meta">Uma cópia do estado atual é guardada antes</div></div></button>
    <button class="item" data-act="copias">${ic('hist')}<div class="grow"><div class="t">Cópias automáticas</div><div class="meta">Uma por dia, das últimas 7 aberturas</div></div>${ic('r')}</button>
@@ -50,7 +59,29 @@ telas.mais = { render, fab: null };
 
 acoes.tema = el => { app.db.cfg.tema = el.dataset.tema; salvar(); app.render(); };
 acoes.permissao = () => pedirPermissao(false);
-acoes.testeAlerta = () => { pedirPermissao(true); setTimeout(() => avisar('Teste de alerta', 'Assim chegam os lembretes da sua agenda', 'teste'), 400); };
+const forteAtivo = () => app.db.cfg.somForte !== false;
+acoes.testeAlerta = () => {
+  pedirPermissao(true);
+  if (app.nativo && typeof app.nativo.testar === 'function') { try { app.nativo.testar(0, forteAtivo()); } catch (e) { /* ignora */ } avisar('Teste de alerta', 'Assim chegam os lembretes da sua agenda', 'teste-app'); return; }
+  setTimeout(() => avisar('Teste de alerta', 'Assim chegam os lembretes da sua agenda', 'teste'), 400);
+};
+acoes.testeFechado = () => {
+  if (!app.nativo || typeof app.nativo.testar !== 'function') return aviso('Atualize o APK para usar este teste');
+  pedirPermissao(true);
+  try { app.nativo.testar(60, forteAtivo()); } catch (e) { return aviso('Não foi possível agendar o teste'); }
+  alert('Teste marcado para daqui a 1 minuto.\n\nFeche o app (pode tirar da lista de apps recentes) e bloqueie a tela.\n\nSe o alerta não chegar, toque em "Bateria" nesta tela e libere o app.');
+};
+acoes.ajustesSom = () => { try { app.nativo.abrirAjustesSom(forteAtivo()); } catch (e) { aviso('Atualize o APK para usar esta opção'); } };
+function bateriaItem() {
+  let livre = null; try { livre = app.nativo && typeof app.nativo.bateriaLivre === 'function' ? app.nativo.bateriaLivre() : null; } catch (e) { livre = null; }
+  if (livre === null) return '';
+  return `<div class="item">${ic('zap')}<div class="grow"><div class="t">Bateria</div><div class="meta">${livre ? 'Sem restrição: os alertas podem tocar com o app fechado' : 'Restrita: o Android pode atrasar ou cancelar os alertas com o app fechado'}</div></div>${livre ? '' : '<button class="chip on" data-act="liberarBateria">Liberar</button>'}</div>`;
+}
+acoes.liberarBateria = () => { try { app.nativo.pedirBateria(); } catch (e) { /* ignora */ } };
+aoMudar.push(el => {
+  const k = el.dataset && el.dataset.cfg;
+  if (k === 'feriados' || k === 'somForte' || k === 'semanaDomingo') { app.db.cfg[k] = el.checked; salvar(); app.render(); aviso(el.checked ? 'Ativado' : 'Desativado'); }
+});
 aoMudar.push(el => { if (el.dataset && el.dataset.cfg === 'discreto') { app.db.cfg.discreto = el.checked; salvar(); aviso(el.checked ? 'Modo discreto ativado' : 'Modo discreto desativado'); } });
 
 const INTERVALOS_ATRASO = { 30: 'A cada 30 min', 60: 'A cada 1 hora', 120: 'A cada 2 horas', 180: 'A cada 3 horas', 240: 'A cada 4 horas', 360: 'A cada 6 horas' };
@@ -112,6 +143,77 @@ forms.conta = f => {
   Object.assign(app.db.cfg.backup, { email, lembrete: f.lembrete.checked });
   salvar(); fecharFolha(); app.render(); aviso('Salvo');
 };
+// ---------- backup automático no Google Drive (APK) ----------
+const temDrive = () => !!(app.nativo && typeof app.nativo.conectarDrive === 'function');
+const driveConectado = () => { try { return temDrive() && app.nativo.driveConectado(); } catch (e) { return false; } };
+let enviandoDrive = false;
+function itemDrive(b) {
+  if (!temDrive()) return '';
+  if (!driveConectado()) return `<div class="item">${ic('save')}<div class="grow"><div class="t">Google Drive</div><div class="meta">${b.driveErro ? esc(b.driveErro) : 'Conecte uma vez e o backup vai sozinho para o seu Drive a cada 7 dias'}</div></div><button class="chip on" data-act="conectarDrive">Conectar</button></div>`;
+  const d = b.driveUltimo ? Math.floor((Date.now() - b.driveUltimo) / 864e5) : null;
+  return `<div class="item">${ic('save')}<div class="grow"><div class="t">Google Drive</div><div class="meta">Conectado · ${enviandoDrive ? 'Enviando…' : d === null ? 'Ainda não enviou' : d === 0 ? 'Último envio hoje' : `Último envio há ${d} dia${d > 1 ? 's' : ''}`} · pasta “EasyDay” no seu Drive · guarda os 8 últimos</div></div><button class="chip" data-act="enviarDriveAgora">Enviar agora</button></div>
+   <button class="item" data-act="desconectarDrive"><div class="grow"><div class="t">Desconectar o Google Drive</div></div></button>`;
+}
+/** Ao abrir o app: se está conectado e passaram 7 dias, envia o backup ao Drive em segundo plano. */
+export function backupDrive(forcar) {
+  const b = app.db.cfg.backup; if (!b || enviandoDrive || !driveConectado()) return;
+  if (!forcar && b.driveUltimo && Date.now() - b.driveUltimo < 7 * 864e5) return;
+  enviandoDrive = true;
+  try { app.nativo.enviarDrive('easyday-backup-' + today() + '.json', JSON.stringify(app.db)); } catch (e) { enviandoDrive = false; }
+  window.forcarAvisoDrive = !!forcar;
+}
+window.aoEnviarDrive = (ok, msg) => {
+  enviandoDrive = false;
+  const b = app.db.cfg.backup;
+  if (ok) { b.driveUltimo = Date.now(); b.ultimo = Date.now(); b.driveErro = ''; salvar(); if (window.forcarAvisoDrive) aviso('Backup enviado ao Google Drive'); }
+  else if (msg === 'reconectar') { b.driveErro = 'A conexão expirou. Toque em Conectar de novo.'; salvar(); aviso('Reconecte o Google Drive em Mais › Backup'); }
+  else if (window.forcarAvisoDrive) aviso(msg || 'Não foi possível enviar agora');
+  if (app.st.tab === 'mais') app.render();
+};
+window.aoConectarDrive = (ok, msg) => {
+  const b = app.db.cfg.backup;
+  if (ok) { b.driveErro = ''; salvar(); aviso('Google Drive conectado'); backupDrive(true); }
+  else if (msg) { b.driveErro = ''; alert(msg); }
+  app.render();
+};
+acoes.conectarDrive = () => { try { app.nativo.conectarDrive(); } catch (e) { aviso('Atualize o APK para usar o Drive'); } };
+acoes.enviarDriveAgora = () => { backupDrive(true); app.render(); };
+acoes.desconectarDrive = () => {
+  if (!confirm('Desconectar o Google Drive? Os backups já enviados continuam no seu Drive.')) return;
+  try { app.nativo.desconectarDrive(); } catch (e) { /* ignora */ }
+  app.render();
+};
+
+// ---------- backup automático a cada 7 dias (APK): grava numa pasta do celular escolhida uma vez ----------
+const temPonteAuto = () => !!(app.nativo && typeof app.nativo.salvarNaPasta === 'function');
+function itemAuto(b) {
+  if (!temPonteAuto()) return '';
+  let pasta = ''; try { pasta = app.nativo.pastaBackupNome() || ''; } catch (e) { pasta = ''; }
+  const d = b.autoUltimo ? Math.floor((Date.now() - b.autoUltimo) / 864e5) : null;
+  const meta = !b.auto || !pasta ? 'Desligado · escolha uma pasta do celular uma vez e o app salva sozinho'
+    : `Pasta “${esc(pasta)}” · ${d === null ? 'ainda não salvou' : d === 0 ? 'salvo hoje' : `salvo há ${d} dia${d > 1 ? 's' : ''}`} · guarda as 4 últimas`;
+  return `<div class="item">${ic('hist')}<div class="grow"><div class="t">Salvar sozinho a cada 7 dias</div><div class="meta">${meta}</div></div><label class="tog"><input type="checkbox" data-cfg="backupAuto" ${b.auto && pasta ? 'checked' : ''}><span></span></label></div>
+   ${b.auto && pasta ? `<button class="item" data-act="trocarPasta"><div class="grow"><div class="t">Trocar pasta</div></div>${ic('r')}</button>` : ''}`;
+}
+/** Chamado ao abrir o app: se passaram 7 dias, grava a cópia na pasta escolhida. */
+export function backupAutomatico(forcar) {
+  const b = app.db.cfg.backup; if (!b || !b.auto || !temPonteAuto()) return;
+  if (!forcar && b.autoUltimo && Date.now() - b.autoUltimo < 7 * 864e5) return;
+  let ok = false;
+  try { ok = app.nativo.salvarNaPasta('easyday-auto-' + today() + '.json', JSON.stringify(app.db)); } catch (e) { ok = false; }
+  if (ok) { b.autoUltimo = Date.now(); salvar(); if (forcar) aviso('Backup salvo na pasta'); }
+  else if (forcar) aviso('Não foi possível salvar na pasta. Escolha outra.');
+}
+window.aoEscolherPasta = ok => {
+  if (!ok) { app.db.cfg.backup.auto = false; salvar(); app.render(); return; }
+  app.db.cfg.backup.auto = true; backupAutomatico(true); app.render();
+};
+acoes.trocarPasta = () => { try { app.nativo.escolherPastaBackup(); } catch (e) { /* ignora */ } };
+aoMudar.push(el => {
+  if (!el.dataset || el.dataset.cfg !== 'backupAuto') return;
+  if (el.checked) { el.checked = false; aviso('Escolha a pasta onde salvar'); acoes.trocarPasta(); }
+  else { app.db.cfg.backup.auto = false; salvar(); app.render(); }
+});
 const marcarBackup = () => { app.db.cfg.backup.ultimo = Date.now(); salvar(); };
 acoes.enviarBackup = async () => {
   const b = app.db.cfg.backup;

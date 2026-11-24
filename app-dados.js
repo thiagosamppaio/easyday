@@ -2,7 +2,7 @@
 // cópias automáticas diárias e "desfazer".
 import { today, norm } from './app-util.js';
 
-export const VERSAO_APP = '2.2';
+export const VERSAO_APP = '2.4.1';
 const KEY_V1 = 'agenda.dados.v1';   // versão 1 (nunca é apagada: fica como cópia de segurança)
 const KEY_V2 = 'agenda.dados.v2';   // reserva, usada só se o IndexedDB falhar
 const DB_NOME = 'agenda', DB_VER = 1;
@@ -20,7 +20,7 @@ export const app = {
 export function novo() {
   return {
     v: 2, nome: '',
-    cfg: { discreto: false, boas: false, esfera: '', tema: 'classico', atraso: { ativo: true, intervalo: 120, de: '08:00', ate: '20:00' }, backup: { email: '', lembrete: true, ultimo: 0 }, lembretePadrao: { atendimento: 15, compromisso: 15, atividade: 15, tarefa: 15 } },
+    cfg: { discreto: false, boas: false, esfera: '', tema: 'classico', atraso: { ativo: true, intervalo: 120, de: '08:00', ate: '20:00' }, backup: { email: '', lembrete: true, ultimo: 0, auto: false, autoUltimo: 0, driveUltimo: 0, driveErro: '' }, feriados: true, semanaDomingo: true, lembretePadrao: { atendimento: 15, compromisso: 15, atividade: 15, tarefa: 15 } },
     servicos: [], eventos: [], tarefas: [], pacientes: [], projetos: [], notas: [],
     exclusoes: [],   // registro de itens excluídos (preparação para sincronização futura)
   };

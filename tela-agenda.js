@@ -1,5 +1,5 @@
 // Agenda: visões dia / semana / mês, cadastro, detalhe, remarcação, conflitos e exclusão.
-import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemana, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, COM_PAC, norm, iniciais } from './app-util.js';
+import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
 import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada } from './app-regras.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico } from './app-ui.js';
@@ -11,7 +11,7 @@ const st = () => app.st;
 function tituloAgenda() {
   const d = st().dia;
   if (st().modo === 'semana') {
-    const a = inicioSemana(d), b = addDays(a, 6), pa = parse(a), pb = parse(b);
+    const a = iniSem(d), b = addDays(a, 6), pa = parse(a), pb = parse(b);
     return pa.getMonth() === pb.getMonth() ? `${pa.getDate()} – ${pb.getDate()} de ${MES_LONGO[pb.getMonth()]}` : `${pa.getDate()} ${MES[pa.getMonth()]} – ${pb.getDate()} ${MES[pb.getMonth()]}`;
   }
   if (st().modo === 'mes') { const p = parse(d); return `${MES_LONGO[p.getMonth()]} de ${p.getFullYear()}`; }
@@ -28,25 +28,29 @@ function render() {
   else corpo = vMes();
   return `${cabecalhoTela('Agenda', tituloAgenda())}<div class="toolbar">${seg}${nav}</div>${chips()}${corpo}`;
 }
+const domingoPrimeiro = () => app.db.cfg.semanaDomingo !== false;
+const iniSem = d => inicioSemanaTela(d, domingoPrimeiro());
+const fer = day => feriado(day, app.db.cfg.feriados !== false);
+const faixaFeriado = day => { const f = fer(day); return f ? `<div class="fer-faixa ${f.facultativo ? 'fac' : ''}">${ic('cal')}<span>${textoFeriado(f)}</span></div>` : ''; };
 function faixaSemana() {
-  const d = st().dia, t0 = today(), w0 = inicioSemana(d);
+  const d = st().dia, t0 = today(), w0 = iniSem(d);
   const ocs = ocorrencias(w0, addDays(w0, 6));
   let h = '';
   for (let i = 0; i < 7; i++) {
     const day = addDays(w0, i), p = parse(day);
     const cs = [...new Set(ocs.filter(o => o.data === day).map(o => corServico(o.ev.servico)))].slice(0, 3);
-    h += `<button class="d ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''}" data-act="agDia" data-day="${day}"><span>${DOW[p.getDay()]}</span><b>${p.getDate()}</b><i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i></button>`;
+    h += `<button class="d ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''}" data-act="agDia" data-day="${day}"><span>${DOW[p.getDay()]}</span><b>${p.getDate()}</b><i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i></button>`;
   }
   return `<div class="days">${h}</div>`;
 }
 function listaDia(day, comTarefas = true) {
   const ocs = ocorrenciasDoDia(day), conf = chavesEmConflito(ocs);
   const ts = comTarefas ? app.db.tarefas.filter(t => aberta(t) && t.prazo === day && passaFiltro(t)).sort(ordTarefa) : [];
-  let h = '';
+  let h = faixaFeriado(day);
   if (conf.size) h += `<div class="banner">${ic('alert')}<span>Há compromissos com <b>horários sobrepostos</b> neste dia.</span></div>`;
   if (ocs.length) h += `<div class="list">${ocs.map(o => cartaoOcorrencia(o, conf)).join('')}</div>`;
   if (ts.length) h += `<h2>Tarefas com prazo neste dia</h2><div class="list">${ts.map(linhaTarefa).join('')}</div>`;
-  return { html: h, vazio: !ocs.length && !ts.length, n: ocs.length, nt: ts.length };
+  return { html: h, vazio: !ocs.length && !ts.length, n: ocs.length, nt: ts.length, fer: fer(day) };
 }
 function vDia() {
   const d = st().dia, t0 = today();
@@ -54,32 +58,32 @@ function vDia() {
   const atrasadas = d === t0 ? app.db.tarefas.filter(t => atrasada(t, t0) && passaFiltro(t)).length : 0;
   return `${faixaSemana()}
   ${atrasadas ? `<button class="banner" data-act="irTarefasAtrasadas">${ic('alert')}<span>Você tem <b>${atrasadas}</b> tarefa${atrasadas > 1 ? 's' : ''} atrasada${atrasadas > 1 ? 's' : ''}</span></button>` : ''}
-  ${l.vazio ? vazio('Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html}`;
+  ${l.vazio ? faixaFeriado(d) + vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html}`;
 }
 function vSemana() {
-  const w0 = inicioSemana(st().dia), t0 = today();
+  const w0 = iniSem(st().dia), t0 = today();
   let h = '';
   for (let i = 0; i < 7; i++) {
     const day = addDays(w0, i), l = listaDia(day);
-    h += `<section class="wday ${day === t0 ? 'hoje' : ''}"><button class="wday-h" data-act="agAbrirDia" data-day="${day}"><b class="cap">${fmtShort(day)}</b><span>${l.n || l.nt ? [l.n ? l.n + ' compr.' : '', l.nt ? l.nt + ' tarefa' + (l.nt > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') : 'livre'}</span></button>${l.html}</section>`;
+    h += `<section class="wday ${day === t0 ? 'hoje' : ''}"><button class="wday-h" data-act="agAbrirDia" data-day="${day}"><b class="cap">${fmtShort(day)}${l.fer ? `<span class="fer">${l.fer.facultativo ? 'facultativo' : 'feriado'}</span>` : ''}</b><span>${l.n || l.nt ? [l.n ? l.n + ' compr.' : '', l.nt ? l.nt + ' tarefa' + (l.nt > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') : 'livre'}</span></button>${l.vazio && l.fer ? faixaFeriado(day) : l.html}</section>`;
   }
   return h;
 }
 function vMes() {
   const d = st().dia, t0 = today(), m0 = inicioMes(d), m1 = fimMes(d);
-  const g0 = inicioSemana(m0), ocs = ocorrencias(g0, addDays(g0, 41));
+  const g0 = iniSem(m0), ocs = ocorrencias(g0, addDays(g0, 41));
   const prazo = {}; app.db.tarefas.filter(t => aberta(t) && t.prazo && passaFiltro(t)).forEach(t => { prazo[t.prazo] = (prazo[t.prazo] || 0) + 1; });
   let cel = '';
   for (let i = 0; i < 42; i++) {
     const day = addDays(g0, i);
     if (i === 35 && day > m1) break;
     const os = ocs.filter(o => o.data === day), cs = [...new Set(os.map(o => corServico(o.ev.servico)))].slice(0, 3);
-    cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
+    cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
     <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}</button>`;
   }
   const l = listaDia(d);
-  return `<div class="mes card"><div class="mh">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(x => `<span>${x}</span>`).join('')}</div><div class="mg">${cel}</div></div>
-  <h2 class="cap">${fmtLong(d)}</h2>${l.vazio ? `<div class="empty sm">Nada marcado.</div>` : l.html}`;
+  return `<div class="mes card"><div class="mh">${(domingoPrimeiro() ? ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] : ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']).map(x => `<span>${x}</span>`).join('')}</div><div class="mg">${cel}</div></div>
+  <h2 class="cap">${fmtLong(d)}</h2>${l.vazio ? faixaFeriado(d) + `<div class="empty sm">Nada marcado.</div>` : l.html}`;
 }
 telas.agenda = { render, swipe: n => mover(n) };
 
@@ -271,7 +275,9 @@ export function detalheOcorrencia(evId, orig) {
   </div></div>
   ${conf.length ? `<div class="banner">${ic('alert')}<span>Conflita com <b>${esc(evTitulo(conf[0].ev, false))}</b> (${conf[0].ini}${conf[0].fim ? '–' + conf[0].fim : ''})${conf.length > 1 ? ` e mais ${conf.length - 1}` : ''}.</span></div>` : ''}
   ${COM_PAC(ev.tipo) ? `<h2>Presença nesta sessão</h2><div class="stset">${Object.entries(STL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
-  ${p ? `<div class="btns"><button class="btn" data-act="paciente" data-id="${p.id}">${ic('user')}Ver paciente</button></div>` : ''}` : ''}
+  ${p ? `<div class="btns"><button class="btn" data-act="paciente" data-id="${p.id}">${ic('user')}Ver paciente</button></div>` : ''}`
+  : `<h2>Situação</h2><div class="stset s2">${Object.entries(STL_GERAL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
+  <p class="note">Ao marcar, os alertas deste ${ev.tipo === 'atividade' ? 'item' : 'compromisso'} param. Toque de novo para desmarcar.</p>`}
   <div class="btns h"><button class="btn" data-act="evRemarcar" data-id="${ev.id}" data-orig="${o.orig}">${ic('move')}Remarcar</button><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
   ${o.movida ? `<div class="btns"><button class="btn" data-act="evDesmover" data-id="${ev.id}" data-orig="${o.orig}">Desfazer remarcação</button></div>` : ''}
   <div class="btns h"><a class="btn" href="${linkGoogle(o)}" target="_blank" rel="noopener">${ic('ext')}Google Agenda</a><button class="btn dan" data-act="evExcluir" data-id="${ev.id}" data-orig="${o.orig}">Excluir</button></div>`);
