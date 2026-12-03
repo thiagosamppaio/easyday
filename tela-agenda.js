@@ -1,5 +1,5 @@
 // Agenda: visões dia / semana / mês, cadastro, detalhe, remarcação, conflitos e exclusão.
-import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
+import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, rotuloStatus, rotuloCampo, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
 import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada } from './app-regras.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico } from './app-ui.js';
@@ -169,6 +169,7 @@ export function formEvento(base = {}) {
   if (!ev.fim && novo) ev.fim = addMin(ev.ini, durPadrao(ev.tipo));
   const p0 = ev.pac ? paciente(ev.pac) : null;
   if (novo && COM_PAC(ev.tipo) && p0 && !ev.servico && p0.servico) ev.servico = p0.servico;
+  const ob = app.db.cfg.obrig || {};
   abrirFolha(cabecalho(novo ? 'Novo item na agenda' : 'Editar') + `
   <form data-form="evento" data-id="${ev.id || ''}" data-tipo="${ev.tipo}" data-rep="${ev.rep !== 'nao' ? 'sim' : 'nao'}" data-novo="${novo ? 1 : 0}">
   <div class="f seg">${Object.entries(TIPO).map(([k, v]) => `<label><input type="radio" name="tipo" value="${k}" ${ev.tipo === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
@@ -180,14 +181,14 @@ export function formEvento(base = {}) {
   <div class="f g2"><div><label class="l">Nº do prontuário</label><input class="in" name="pacPront" inputmode="numeric" placeholder="Opcional" maxlength="30"></div><div><label class="l">Telefone</label><input class="in" type="tel" name="pacTel" placeholder="Opcional" maxlength="20"></div></div></div></div>
   <div class="f nao-at"><label class="l">Título</label><input class="in" name="titulo" value="${!COM_PAC(ev.tipo) ? esc(ev.titulo) : ''}" placeholder="Ex.: Reunião de equipe" maxlength="100"></div>
   <div class="f so-at"><label class="l">Observação</label><input class="in" name="tituloAt" value="${COM_PAC(ev.tipo) ? esc(ev.titulo) : ''}" placeholder="Observação curta (opcional)" maxlength="60"></div>
-  <div class="f"><label class="l">Serviço</label><select class="in" name="servico" data-novopara="servico">${opcoesServico(ev.servico)}</select></div>${campoNovoServico}
+  <div class="f"><label class="l">${rotuloCampo('Serviço', ob.servico)}</label><select class="in" name="servico" data-novopara="servico">${opcoesServico(ev.servico)}</select></div>${campoNovoServico}
   <div class="f"><label class="l">Data</label><input class="in" type="date" name="data" value="${ev.data}" required></div>
-  <div class="f g2"><div><label class="l">Início</label><input class="in" type="time" name="ini" value="${ev.ini}" required></div><div><label class="l">Término</label><input class="in" type="time" name="fim" value="${ev.fim}" data-auto="${novo ? 1 : 0}"></div></div>
+  <div class="f g2"><div><label class="l">Início</label><input class="in" type="time" name="ini" value="${ev.ini}" required></div><div><label class="l">${rotuloCampo('Término', ob.termino)}</label><input class="in" type="time" name="fim" value="${ev.fim}" data-auto="${novo ? 1 : 0}"></div></div>
   <div class="f g2"><div><label class="l">Repetir</label><select class="in" name="rep">${Object.entries(REP).map(([k, v]) => `<option value="${k}" ${ev.rep === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
   <div><label class="l">Lembrete</label><select class="in" name="lembrete" data-auto="${novo ? 1 : 0}">${Object.entries(LEMB).map(([k, v]) => `<option value="${k}" ${String(ev.lembrete) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
   ${campoRepLemb(ev.repLemb)}
   <div class="f so-rep"><label class="l">Repetir até (opcional)</label><input class="in" type="date" name="ate" value="${ev.ate || ''}"></div>
-  <div class="f"><label class="l">Local</label><input class="in" name="local" value="${esc(ev.local)}" placeholder="Opcional" maxlength="100"></div>
+  <div class="f"><label class="l">${rotuloCampo('Local', ob.local)}</label><input class="in" name="local" value="${esc(ev.local)}" placeholder="${ob.local ? '' : 'Opcional'}" maxlength="100"></div>
   <div class="f"><label class="l">Anotações</label><textarea class="in" name="notas" placeholder="Opcional" maxlength="2000">${esc(ev.notas)}</textarea>
   <div class="hint so-at">Não registre informações clínicas aqui; o lugar delas é o prontuário.</div></div>
   ${!novo && ev.rep !== 'nao' ? '<p class="hint">As alterações valem para toda a série. Para mudar uma só sessão, use <b>Remarcar</b>.</p>' : ''}
@@ -224,6 +225,10 @@ forms.evento = f => {
   const fd = new FormData(f), g = k => (fd.get(k) || '').toString().trim();
   const tipo = g('tipo');
   const sv = servicoDoForm(fd); if (sv === null) return;
+  const ob = app.db.cfg.obrig || {};
+  if (ob.servico && !sv) { f.servico.focus(); return aviso('Escolha o serviço'); }
+  if (ob.termino && !g('fim')) { f.fim.focus(); return aviso('Informe o horário de término'); }
+  if (ob.local && !g('local')) { f.local.focus(); return aviso('Informe o local'); }
   let pacId = g('pac');
   const comPac = COM_PAC(tipo);
   if (comPac) {
@@ -265,6 +270,7 @@ export function detalheOcorrencia(evId, orig) {
   <div class="dl">
   <div>${ic('cal')}<span class="cap">${fmtLong(o.data)}</span></div>
   <div>${ic('clock')}<span>${o.ini}${o.fim ? ' – ' + o.fim : ''}</span></div>
+  ${ev.retornoDe ? `<div>${ic('hist')}<span>Retorno do dia ${fmtShort(ev.retornoDe.split('@')[1])}</span></div>` : ''}
   ${o.movida ? `<div>${ic('move')}<span>Remarcado · original: ${fmtShort(o.orig)} às ${ev.ini}</span></div>` : ''}
   ${ev.rep !== 'nao' ? `<div>${ic('rep')}<span>${REP[ev.rep]}${ev.ate ? ' até ' + fmtShort(ev.ate) : ''}</span></div>` : ''}
   ${s ? `<div>${ic('tag')}<span>${esc(s.nome)}</span></div>` : ''}
@@ -278,7 +284,8 @@ export function detalheOcorrencia(evId, orig) {
   ${p ? `<div class="btns"><button class="btn" data-act="paciente" data-id="${p.id}">${ic('user')}Ver paciente</button></div>` : ''}`
   : `<h2>Situação</h2><div class="stset s2">${Object.entries(STL_GERAL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
   <p class="note">Ao marcar, os alertas deste ${ev.tipo === 'atividade' ? 'item' : 'compromisso'} param. Toque de novo para desmarcar.</p>`}
-  <div class="btns h"><button class="btn" data-act="evRemarcar" data-id="${ev.id}" data-orig="${o.orig}">${ic('move')}Remarcar</button><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
+  <div class="btns h"><button class="btn" data-act="evRemarcar" data-id="${ev.id}" data-orig="${o.orig}">${ic('move')}Remarcar</button><button class="btn" data-act="evRetorno" data-id="${ev.id}" data-orig="${o.orig}">${ic('plus')}Retorno</button></div>
+  <div class="btns"><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
   ${o.movida ? `<div class="btns"><button class="btn" data-act="evDesmover" data-id="${ev.id}" data-orig="${o.orig}">Desfazer remarcação</button></div>` : ''}
   <div class="btns h"><a class="btn" href="${linkGoogle(o)}" target="_blank" rel="noopener">${ic('ext')}Google Agenda</a><button class="btn dan" data-act="evExcluir" data-id="${ev.id}" data-orig="${o.orig}">Excluir</button></div>`);
 }
@@ -306,27 +313,47 @@ acoes.evStatus = el => {
 };
 
 // ---------- remarcar ----------
-acoes.evRemarcar = el => {
+acoes.evRetorno = el => acoes.evRemarcar(el, true);
+acoes.evRemarcar = (el, retorno) => {
   const o = ocorrencia(el.dataset.id, el.dataset.orig); if (!o) return;
   const rep = o.ev.rep !== 'nao';
-  abrirFolha(cabecalho('Remarcar') + `<form data-form="remarcar" data-id="${o.ev.id}" data-orig="${o.orig}">
-  <p class="note top">${esc(evTitulo(o.ev))} · atualmente ${fmtShort(o.data)}, ${o.ini}${o.fim ? '–' + o.fim : ''}</p>
-  <div class="f"><label class="l">Nova data</label><input class="in" type="date" name="data" value="${o.data}" required></div>
+  // já aconteceu (tem situação marcada ou o dia passou): o padrão é manter este registro e marcar o retorno
+  const manter = retorno === true || !!o.status || o.data < today();
+  const sug = manter && o.data <= today() ? addDays(o.data, 7) : o.data;
+  abrirFolha(cabecalho(retorno === true ? 'Marcar retorno' : 'Remarcar') + `<form data-form="remarcar" data-id="${o.ev.id}" data-orig="${o.orig}">
+  <p class="note top">${esc(evTitulo(o.ev))} · ${fmtShort(o.data)}, ${o.ini}${o.fim ? '–' + o.fim : ''}${o.status ? ' · ' + esc(rotuloStatus(o.status)).toLowerCase() : ''}</p>
+  <div class="f seg"><label><input type="radio" name="modo" value="retorno" ${manter ? 'checked' : ''}><span>Manter este e marcar retorno</span></label><label><input type="radio" name="modo" value="mover" ${manter ? '' : 'checked'}><span>Mover para outra data</span></label></div>
+  <div class="hint modo-hint">${manter ? 'Este registro continua no dia em que está; o retorno entra como um novo item na nova data.' : 'Este item sai do dia atual e vai para a nova data.'}</div>
+  <div class="f"><label class="l">Nova data</label><input class="in" type="date" name="data" value="${sug}" required></div>
   <div class="f g2"><div><label class="l">Início</label><input class="in" type="time" name="ini" value="${o.ini}" required></div><div><label class="l">Término</label><input class="in" type="time" name="fim" value="${o.fim}"></div></div>
   <div class="chips nowrap">${[['Amanhã', 1], ['+2 dias', 2], ['+1 semana', 7]].map(([t, n]) => `<button type="button" class="chip" data-act="remarcarAtalho" data-n="${n}">${t}</button>`).join('')}</div>
-  ${rep ? '<p class="hint">Só esta ocorrência será remarcada. Para mudar a série toda, use <b>Editar</b>.</p>' : ''}
+  ${rep ? '<p class="hint">Ao mover, só esta ocorrência muda. Para mudar a série toda, use <b>Editar</b>.</p>' : ''}
   <div class="conflito" hidden></div>
-  <div class="btns"><button class="btn pri" type="submit">Remarcar</button></div></form>`);
+  <div class="btns"><button class="btn pri" type="submit">${manter ? 'Marcar retorno' : 'Remarcar'}</button></div></form>`);
 };
+aoMudar.push(el => {
+  const f = el.form; if (!f || f.dataset.form !== 'remarcar' || el.name !== 'modo') return;
+  const ret = el.value === 'retorno';
+  f.querySelector('.modo-hint').textContent = ret ? 'Este registro continua no dia em que está; o retorno entra como um novo item na nova data.' : 'Este item sai do dia atual e vai para a nova data.';
+  f.querySelector('[type=submit]').textContent = ret ? 'Marcar retorno' : 'Remarcar';
+});
 acoes.remarcarAtalho = el => { const f = el.closest('form'); const o = ocorrencia(f.dataset.id, f.dataset.orig); f.data.value = addDays(o.data, +el.dataset.n); f.data.dispatchEvent(new Event('change', { bubbles: true })); };
-aoMudar.push(el => { const f = el.form; if (f && f.dataset.form === 'remarcar' && f.dataset.ok) { delete f.dataset.ok; f.querySelector('.conflito').hidden = true; f.querySelector('[type=submit]').textContent = 'Remarcar'; } });
+aoMudar.push(el => { const f = el.form; if (f && f.dataset.form === 'remarcar' && f.dataset.ok) { delete f.dataset.ok; f.querySelector('.conflito').hidden = true; f.querySelector('[type=submit]').textContent = f.modo.value === 'retorno' ? 'Marcar retorno' : 'Remarcar'; } });
 forms.remarcar = f => {
   const ev = app.db.eventos.find(x => x.id === f.dataset.id); if (!ev) return;
   const orig = f.dataset.orig, data = f.data.value, ini = f.ini.value; let fim = f.fim.value;
   if (!data || !ini) return aviso('Informe data e horário');
   if (fim && fim <= ini) fim = '';
-  if (checarConflito(f, { data, ini, fim, rep: 'nao' }, ev.id)) return;
+  if (checarConflito(f, { data, ini, fim, rep: 'nao' }, f.modo.value === 'retorno' ? null : ev.id)) return;
   marcarDesfazer();
+  if (f.modo.value === 'retorno') {
+    // novo item na nova data, com os mesmos dados (paciente, serviço, local, lembretes); o original fica como está
+    const novo = tocar({ id: uid(), occ: {}, tipo: ev.tipo, titulo: ev.titulo, pac: ev.pac, servico: ev.servico, data, ini, fim, rep: 'nao', ate: '',
+      lembrete: ev.lembrete, repLemb: ev.repLemb || 0, local: ev.local, notas: '', retornoDe: ev.id + '@' + orig });
+    app.db.eventos.push(novo);
+    salvar(); fecharFolha(); st().dia = data; app.render(); aviso('Retorno marcado para ' + fmtRel(data).toLowerCase() + ' às ' + ini, true);
+    return;
+  }
   if (ev.rep === 'nao') {
     if (ev.occ[ev.data] && data !== ev.data) { ev.occ[data] = ev.occ[ev.data]; delete ev.occ[ev.data]; }
     Object.assign(ev, { data, ini, fim });

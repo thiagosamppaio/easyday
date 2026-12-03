@@ -35,7 +35,7 @@ function render() {
   </div>
   <p class="note">${nat ? 'Os alertas chegam mesmo com o app fechado e o celular bloqueado. O volume segue o <b>volume de notificações</b> do celular, e o modo <b>Não perturbe</b> silencia os alertas. Use <b>Testar com o app fechado</b> para conferir.' : 'Os alertas tocam quando o app está aberto ou foi usado há pouco. Para alarme garantido com o celular bloqueado, use o APK ou o botão <b>Google Agenda</b> no compromisso.'}</p>
 
-  <h2>Agenda</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Semana começa no domingo</div><div class="meta">Como no Google Agenda. Desligado, começa na segunda</div></div><label class="tog"><input type="checkbox" data-cfg="semanaDomingo" ${db.cfg.semanaDomingo !== false ? 'checked' : ''}><span></span></label></div><div class="item"><div class="grow"><div class="t">Mostrar feriados nacionais</div><div class="meta">Feriados e pontos facultativos nacionais na agenda e na tela inicial</div></div><label class="tog"><input type="checkbox" data-cfg="feriados" ${db.cfg.feriados !== false ? 'checked' : ''}><span></span></label></div></div>
+  <h2>Agenda</h2><div class="sec"><button class="item" data-act="cfgObrig">${ic('check')}<div class="grow"><div class="t">Campos obrigatórios</div><div class="meta">${textoObrig(db.cfg.obrig)}</div></div>${ic('r')}</button><div class="item"><div class="grow"><div class="t">Semana começa no domingo</div><div class="meta">Como no Google Agenda. Desligado, começa na segunda</div></div><label class="tog"><input type="checkbox" data-cfg="semanaDomingo" ${db.cfg.semanaDomingo !== false ? 'checked' : ''}><span></span></label></div><div class="item"><div class="grow"><div class="t">Mostrar feriados nacionais</div><div class="meta">Feriados e pontos facultativos nacionais na agenda e na tela inicial</div></div><label class="tog"><input type="checkbox" data-cfg="feriados" ${db.cfg.feriados !== false ? 'checked' : ''}><span></span></label></div></div>
   <p class="note">Feriados estaduais e municipais não entram; se precisar, crie um compromisso.</p>
 
   <h2>Privacidade</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Modo discreto</div><div class="meta">Mostra só as iniciais dos pacientes na tela</div></div><label class="tog"><input type="checkbox" data-cfg="discreto" ${db.cfg.discreto ? 'checked' : ''}><span></span></label></div></div>
@@ -103,6 +103,19 @@ forms.cfgAtraso = f => {
   app.db.cfg.atraso = { ativo: f.ativo.checked, intervalo: Number(f.intervalo.value), de: f.de.value, ate: f.ate.value };
   salvar(); fecharFolha(); app.render(); aviso('Salvo');
   if (f.ativo.checked) pedirPermissao(true);
+};
+const OBRIG = { servico: 'Serviço na agenda', servicoTarefa: 'Serviço nas tarefas', termino: 'Horário de término', local: 'Local' };
+function textoObrig(o) { const l = Object.entries(OBRIG).filter(([k]) => o && o[k]).map(([, v]) => v.split(' (')[0]); return l.length ? l.join(' · ') : 'Nenhum além de título, data e horário'; }
+acoes.cfgObrig = () => {
+  const o = app.db.cfg.obrig || {};
+  abrirFolha(cabecalho('Campos obrigatórios') + `<form data-form="cfgObrig"><p class="note top">Ao salvar, o app não deixa passar sem estes campos. Eles aparecem com <span class="obr">*</span> no formulário.</p>
+  <div class="sec">${Object.entries(OBRIG).map(([k, v]) => `<div class="item"><div class="grow"><div class="t">${v}</div></div><label class="tog"><input type="checkbox" name="${k}" ${o[k] ? 'checked' : ''}><span></span></label></div>`).join('')}</div>
+  <p class="note">Título (ou paciente), data e horário de início já são sempre obrigatórios.</p>
+  <div class="btns"><button class="btn pri" type="submit">Salvar</button></div></form>`);
+};
+forms.cfgObrig = f => {
+  app.db.cfg.obrig = Object.fromEntries(Object.keys(OBRIG).map(k => [k, f[k].checked]));
+  salvar(); fecharFolha(); app.render(); aviso('Salvo');
 };
 acoes.lembretesPadrao = () => {
   const lp = app.db.cfg.lembretePadrao;

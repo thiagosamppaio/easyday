@@ -4,6 +4,7 @@ import { app, salvar, servico, tocar } from './app-dados.js';
 import { ocorrenciasDoDia, chavesEmConflito, conflitosDe, aberta, atrasada, venceEmBreve, ordTarefa, passaFiltro, resumo, semanaAtual, interpretar, evTitulo, hist } from './app-regras.js';
 import { acoes, forms, telas, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, saudacao, cabecalhoTela } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
+import { formTarefa } from './tela-tarefas.js';
 
 function render() {
   const t0 = today(), agora = new Date(), mAgora = agora.getHours() * 60 + agora.getMinutes();
@@ -109,6 +110,8 @@ forms.captura = (f, botao) => {
   const r = interpretar(txt); if (!r.titulo) return aviso('Falta o que fazer (o título)');
   const como = botao && botao.value === 'agenda' ? 'agenda' : 'tarefa';
   if (como === 'agenda') {
+    const obr = app.db.cfg.obrig || {};
+    if (obr.servico && !r.servico) { acoes.formEventoPre({ tipo: 'compromisso', titulo: r.titulo, data: r.data || today(), ini: r.hora || '', fim: r.hora ? addMin(r.hora, 60) : '', servico: '' }); return aviso('Escolha o serviço para salvar'); }
     if (!r.hora) { acoes.formEventoPre({ tipo: 'compromisso', titulo: r.titulo, data: r.data || today(), servico: r.servico }); return aviso('Escolha o horário'); }
     const ev = tocar({ id: uid(), occ: {}, tipo: 'compromisso', titulo: r.titulo, pac: '', servico: r.servico, data: r.data, ini: r.hora, fim: addMin(r.hora, 60), rep: 'nao', ate: '', lembrete: app.db.cfg.lembretePadrao.compromisso ?? 15, local: '', notas: '' });
     const cs = conflitosDe(ev, null);
@@ -116,6 +119,7 @@ forms.captura = (f, botao) => {
     aviso(cs.length ? `Salvo · atenção: conflita com ${evTitulo(cs[0].ev, false)} (${cs[0].ini})` : `Na agenda: ${fmtRel(r.data).toLowerCase()} às ${r.hora}`);
     if (ev.lembrete >= 0) pedirPermissao(true);
   } else {
+    if ((app.db.cfg.obrig || {}).servicoTarefa && !r.servico) { formTarefa({ titulo: r.titulo, prazo: r.data || '', hora: r.data ? r.hora || '' : '', prio: r.prio || 'media' }); return aviso('Escolha o serviço para salvar'); }
     const t = tocar({ id: uid(), titulo: r.titulo, servico: r.servico, categoria: '', prazo: r.data, hora: r.data ? r.hora : '', prio: r.prio || 'media', lembrete: app.db.cfg.lembretePadrao.tarefa ?? 15, notas: '', status: 'pendente', concluidaEm: null, subtarefas: [], historico: [] });
     hist(t, 'Criada (captura rápida)');
     app.db.tarefas.push(t); salvar(); fecharFolha(); app.render();

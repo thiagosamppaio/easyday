@@ -85,6 +85,8 @@ export const textoFeriado = f => f.facultativo ? 'Ponto facultativo: ' + f.nome 
 /** Dias desde o último backup (null se nunca fez). */
 export const diasSemBackup = cfg => cfg.backup && cfg.backup.ultimo ? Math.floor((Date.now() - cfg.backup.ultimo) / 864e5) : null;
 export const emailValido = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
+/** Rótulo de campo com asterisco quando obrigatório. */
+export const rotuloCampo = (t, obrig) => obrig ? `${t} <span class="obr" title="Obrigatório">*</span>` : t;
 export const TEMAS = {
   classico: { nome: 'Verde', cores: ['#f4f1eb', '#2f6f68', '#e4eeeb', '#1c2320'] },
   oceano: { nome: 'Azul oceano', cores: ['#eef2f7', '#2c5c9a', '#e2eaf5', '#17202b'] },

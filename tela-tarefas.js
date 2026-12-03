@@ -1,5 +1,5 @@
 // Tarefas: lista agrupada, filtros, detalhe com status, subtarefas, adiamento e histórico.
-import { esc, ic, uid, today, addDays, fmtShort, fmtRel, proximaSegunda, LEMB, REP_LEMB, campoRepLemb, PRIO, STATUS, plural } from './app-util.js';
+import { esc, ic, uid, today, addDays, fmtShort, fmtRel, proximaSegunda, LEMB, REP_LEMB, campoRepLemb, rotuloCampo, PRIO, STATUS, plural } from './app-util.js';
 import { app, salvar, servico, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
 import { aberta, atrasada, ordTarefa, hist, definirStatus, definirPrazo, passaFiltroTarefa, categorias, passaFiltro } from './app-regras.js';
 import { acoes, forms, telas, aoMudar, abrirFolha, fecharFolha, cabecalho, aviso, chips, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, sheetAberta } from './app-ui.js';
@@ -81,7 +81,7 @@ export function formTarefa(base = {}) {
   abrirFolha(cabecalho(novo ? 'Nova tarefa' : 'Editar tarefa') + `
   <form data-form="tarefa" data-id="${t.id || ''}">
   <div class="f"><label class="l">Tarefa</label><input class="in" name="titulo" value="${esc(t.titulo)}" placeholder="O que precisa ser feito?" maxlength="140" required ${novo ? 'autofocus' : ''}></div>
-  <div class="f g2"><div><label class="l">Serviço</label><select class="in" name="servico" data-novopara="servico">${opcoesServico(t.servico)}</select></div>
+  <div class="f g2"><div><label class="l">${rotuloCampo('Serviço', (app.db.cfg.obrig || {}).servicoTarefa)}</label><select class="in" name="servico" data-novopara="servico">${opcoesServico(t.servico)}</select></div>
   <div><label class="l">Categoria</label><input class="in" name="categoria" value="${esc(t.categoria)}" list="listaCat" placeholder="Opcional" maxlength="40"><datalist id="listaCat">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div></div>${campoNovoServico}
   <div class="f g2"><div><label class="l">Prazo</label><input class="in" type="date" name="prazo" value="${t.prazo}"></div><div><label class="l">Horário</label><input class="in" type="time" name="hora" value="${t.hora}"></div></div>
   <div class="f"><label class="l">Prioridade</label><div class="seg">${Object.entries(PRIO).map(([k, v]) => `<label><input type="radio" name="prio" value="${k}" ${t.prio === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
@@ -95,6 +95,7 @@ forms.tarefa = f => {
   const fd = new FormData(f), g = k => (fd.get(k) || '').toString().trim();
   if (!g('titulo')) return aviso('Escreva a tarefa');
   const sv = servicoDoForm(fd); if (sv === null) return;
+  if ((app.db.cfg.obrig || {}).servicoTarefa && !sv) { f.servico.focus(); return aviso('Escolha o serviço'); }
   const prazo = g('prazo');
   const dados = { titulo: g('titulo'), servico: sv, categoria: g('categoria'), hora: prazo ? g('hora') : '', prio: g('prio') || 'media', lembrete: Number(g('lembrete')), repLemb: Number(g('repLemb')) || 0, notas: g('notas') };
   const id = f.dataset.id;

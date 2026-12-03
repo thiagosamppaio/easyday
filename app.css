@@ -306,3 +306,5 @@ details.dicas div{margin-top:6px;line-height:1.5}
 .fer-faixa.fac{background:var(--soft)}
 .fer-faixa.fac svg{color:var(--mute)}
 .wday-h .fer{color:var(--danger);font-size:.75rem;margin-left:6px;font-weight:500}
+
+.obr{color:var(--danger);font-weight:700}
