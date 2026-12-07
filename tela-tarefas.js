@@ -1,8 +1,8 @@
 // Tarefas: lista agrupada, filtros, detalhe com status, subtarefas, adiamento e histórico.
-import { esc, ic, uid, today, addDays, fmtShort, fmtRel, proximaSegunda, LEMB, REP_LEMB, campoRepLemb, rotuloCampo, PRIO, STATUS, plural } from './app-util.js';
+import { esc, ic, uid, today, addDays, fmtShort, fmtRel, fmtLong, proximaSegunda, LEMB, REP_LEMB, campoRepLemb, rotuloCampo, PRIO, STATUS, plural } from './app-util.js';
 import { app, salvar, servico, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
 import { aberta, atrasada, ordTarefa, hist, definirStatus, definirPrazo, passaFiltroTarefa, categorias, passaFiltro } from './app-regras.js';
-import { acoes, forms, telas, aoMudar, abrirFolha, fecharFolha, cabecalho, aviso, chips, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, sheetAberta } from './app-ui.js';
+import { acoes, forms, telas, aoMudar, abrirFolha, fecharFolha, cabecalho, aviso, chips, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, sheetAberta, abrirEnvio } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
 
 const st = () => app.st;
@@ -119,7 +119,15 @@ forms.tarefa = f => {
   }
   salvar(); fecharFolha(); app.render(); aviso('Salvo');
   if (t.lembrete >= 0 && t.prazo && t.hora) pedirPermissao(true);
+  if (!id && app.db.cfg.ofertarEnvio !== false) setTimeout(() => abrirEnvio('Salvo! Enviar resumo?', textoTarefa(t), '', 'Mande para quem vai participar. Para não ver mais esta pergunta, desligue em Mais › Agenda.'), 350);
 };
+/** Resumo de uma tarefa para enviar. */
+function textoTarefa(t) {
+  const s = servico(t.servico), subs = (t.subtarefas || []).filter(x => !x.feita).map(x => '  ◦ ' + x.titulo);
+  return [`*${t.titulo}*`, `✅ Tarefa${t.prazo ? ' · prazo ' + fmtLong(t.prazo) + (t.hora ? ' às ' + t.hora : '') : ''}`,
+    t.prio && t.prio !== 'media' ? `⚡ Prioridade ${PRIO[t.prio].toLowerCase()}` : '', s ? `🏷 ${s.nome}` : '', subs.length ? '☑ Etapas:\n' + subs.join('\n') : ''].filter(Boolean).join('\n');
+}
+acoes.tarefaEnviar = el => { const t = app.db.tarefas.find(x => x.id === el.dataset.id); if (t) abrirEnvio('Enviar resumo', textoTarefa(t)); };
 acoes.tarefaNova = () => formTarefa({ prazo: st().tab === 'agenda' && st().dia !== today() ? st().dia : '' });
 acoes.tarefaEditar = el => formTarefa(Object.assign({}, app.db.tarefas.find(x => x.id === el.dataset.id)));
 
@@ -145,6 +153,7 @@ export function detalheTarefa(id) {
   <form data-form="subtarefa" data-id="${t.id}" class="sub-add"><input class="in" name="titulo" placeholder="Adicionar subtarefa" maxlength="140" autocomplete="off"><button class="btn sm" type="submit" aria-label="Adicionar">${ic('plus')}</button></form></div>
   ${aberta(t) ? `<h2>Adiar / reagendar</h2><div class="chips nowrap">${[['Hoje', t0], ['Amanhã', addDays(t0, 1)], ['Próx. segunda', proximaSegunda(t0)], ['+1 semana', addDays(t.prazo && t.prazo > t0 ? t.prazo : t0, 7)]].map(([n, d]) => `<button class="chip ${t.prazo === d ? 'on' : ''}" data-act="tarefaAdiar" data-id="${t.id}" data-data="${d}">${n}</button>`).join('')}
    <label class="chip">${ic('cal')}Escolher<input type="date" class="oculto" data-adiar="${t.id}" value="${t.prazo || ''}"></label></div>` : ''}
+  <div class="btns"><button class="btn" data-act="tarefaEnviar" data-id="${t.id}">${ic('send')}Enviar resumo</button></div>
   <div class="btns h"><button class="btn" data-act="tarefaEditar" data-id="${t.id}">Editar</button><button class="btn dan" data-act="tarefaExcluir" data-id="${t.id}">Excluir</button></div>
   ${t.historico && t.historico.length ? `<details class="hist"><summary>${ic('hist')}Histórico de alterações (${t.historico.length})</summary>${t.historico.map(h => `<div class="mini"><span>${esc(h.txt)}</span><span class="sub">${fmtHist(h.em)}</span></div>`).join('')}</details>` : ''}`);
 }

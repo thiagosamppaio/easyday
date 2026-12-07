@@ -116,3 +116,28 @@ export function saudacao() {
 }
 export const cabecalhoTela = (sub, titulo, extra = '') => `<div class="hd"><div class="grow"><div class="sub">${sub}</div><h1 class="cap">${titulo}</h1></div>${extra}<button class="iconbtn" data-act="buscaAbrir" aria-label="Buscar">${ic('search')}</button></div>`;
 export { PRIO, STATUS, fmtShort };
+
+// ---------- enviar resumo por WhatsApp / SMS ----------
+/** Abre link externo (WhatsApp, SMS): no APK o Android decide o app; no navegador, nova aba. */
+export function abrirLinkExterno(url) { if (app.nativo) location.href = url; else window.open(url, '_blank', 'noopener'); }
+const soDigitos = s => String(s || '').replace(/\D/g, '');
+/** Telefone no formato do WhatsApp (com 55 do Brasil quando faltar). */
+const telWhats = t => { const d = soDigitos(t); return !d ? '' : d.length <= 11 ? '55' + d.replace(/^0+/, '') : d; };
+/**
+ * Folha para enviar um texto: o texto aparece editável antes de enviar.
+ * tel: telefone do destinatário (opcional; sem ele, o WhatsApp pede o contato).
+ */
+export function abrirEnvio(titulo, texto, tel, nota) {
+  abrirFolha(cabecalho(titulo) + `<form data-form="envio" data-tel="${esc(soDigitos(tel))}">
+  ${nota ? `<p class="note top">${nota}</p>` : ''}
+  <div class="f"><label class="l">Mensagem${tel ? ' · para ' + esc(tel) : ''}</label><textarea class="in" name="txt" rows="8" maxlength="3000">${esc(texto)}</textarea><div class="hint">Você pode editar antes de enviar.</div></div>
+  <div class="btns h"><button class="btn pri" type="button" data-act="envioWhats">${ic('send')}WhatsApp</button><button class="btn" type="button" data-act="envioSms">${ic('note')}SMS</button></div>
+  <div class="btns"><button class="btn" type="button" data-act="envioCopiar">Copiar texto</button></div></form>`);
+}
+acoes.envioWhats = el => { const f = el.closest('form'); const t = telWhats(f.dataset.tel); abrirLinkExterno(`https://wa.me/${t}?text=${encodeURIComponent(f.txt.value)}`); };
+acoes.envioSms = el => { const f = el.closest('form'); abrirLinkExterno(`sms:${f.dataset.tel || ''}?body=${encodeURIComponent(f.txt.value)}`); };
+acoes.envioCopiar = async el => {
+  const f = el.closest('form'), v = f.txt.value;
+  try { await navigator.clipboard.writeText(v); } catch (e) { f.txt.select(); try { document.execCommand('copy'); } catch (e2) { /* ignora */ } }
+  aviso('Texto copiado');
+};

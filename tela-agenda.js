@@ -2,7 +2,7 @@
 import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, rotuloStatus, rotuloCampo, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
 import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada } from './app-regras.js';
-import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico } from './app-ui.js';
+import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico, abrirEnvio } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
 
 const st = () => app.st;
@@ -58,7 +58,7 @@ function vDia() {
   const atrasadas = d === t0 ? app.db.tarefas.filter(t => atrasada(t, t0) && passaFiltro(t)).length : 0;
   return `${faixaSemana()}
   ${atrasadas ? `<button class="banner" data-act="irTarefasAtrasadas">${ic('alert')}<span>Você tem <b>${atrasadas}</b> tarefa${atrasadas > 1 ? 's' : ''} atrasada${atrasadas > 1 ? 's' : ''}</span></button>` : ''}
-  ${l.vazio ? faixaFeriado(d) + vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html}`;
+  ${l.vazio ? faixaFeriado(d) + vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html + `<div class="btns"><button class="btn" data-act="enviarDia" data-day="${d}">${ic('send')}Enviar agenda do dia</button></div>`}`;
 }
 function vSemana() {
   const w0 = iniSem(st().dia), t0 = today();
@@ -254,8 +254,42 @@ forms.evento = f => {
   } else app.db.eventos.push(tocar(Object.assign({ id: uid(), occ: {} }, dados)));
   salvar(); fecharFolha(); st().dia = data; if (st().tab !== 'inicio') st().tab = 'agenda'; app.render(); aviso('Salvo');
   if (dados.lembrete >= 0) pedirPermissao(true);
+  if (!atual && !COM_PAC(tipo) && app.db.cfg.ofertarEnvio !== false) {
+    const novo = app.db.eventos[app.db.eventos.length - 1], o = ocorrencia(novo.id, novo.data);
+    if (o) setTimeout(() => oferecerEnvio(novo, o, true), 350);
+  }
 };
 acoes.formEventoPre = base => formEvento(base);
+
+// ---------- resumo para enviar ----------
+const linhaHora = o => o.ini + (o.fim ? ' às ' + o.fim : '');
+/** Resumo de um compromisso/atividade (sem dados de paciente). */
+export function textoResumo(ev, o) {
+  const s = servico(ev.servico);
+  return [`*${ev.titulo || TIPO[ev.tipo]}*`, `📅 ${fmtLong(o.data)} · ${linhaHora(o)}`, ev.local ? `📍 ${ev.local}` : '',
+    ev.rep !== 'nao' ? `🔁 ${REP[ev.rep]}` : '', s ? `🏷 ${s.nome}` : ''].filter(Boolean).join('\n');
+}
+/** Mensagem de lembrete para o próprio paciente do atendimento. */
+function textoPaciente(ev, o, p) {
+  const nome = p ? p.nome.trim().split(/\s+/)[0] : '';
+  return `Olá${nome ? ', ' + nome : ''}! Lembrete do seu atendimento: ${fmtLong(o.data)}, às ${o.ini}${ev.local ? ', em ' + ev.local : ''}. Caso não possa comparecer, por favor avise.`;
+}
+export function oferecerEnvio(ev, o, depoisDeSalvar) {
+  if (COM_PAC(ev.tipo)) {
+    const p = paciente(ev.pac);
+    abrirEnvio('Mensagem ao paciente', textoPaciente(ev, o, p), p && p.tel, p && p.tel ? '' : 'O paciente não tem telefone cadastrado: o WhatsApp vai pedir o contato.');
+  } else abrirEnvio(depoisDeSalvar ? 'Salvo! Enviar resumo?' : 'Enviar resumo', textoResumo(ev, o), '', depoisDeSalvar ? 'Mande para quem vai participar. Para não ver mais esta pergunta, desligue em Mais › Agenda.' : '');
+}
+acoes.evEnviar = el => { const o = ocorrencia(el.dataset.id, el.dataset.orig); if (o) oferecerEnvio(o.ev, o); };
+acoes.enviarDia = el => {
+  const d = el.dataset.day, ocs = ocorrenciasDoDia(d).filter(o => !o.skip && o.status !== 'desmarcou' && o.status !== 'naofeito');
+  const ts = app.db.tarefas.filter(t => aberta(t) && t.prazo === d);
+  const l = [`*Agenda de ${fmtLong(d)}*`];
+  for (const o of ocs) l.push(`• ${o.ini}${o.fim ? '–' + o.fim : ''} ${COM_PAC(o.ev.tipo) ? 'Atendimento' : (o.ev.titulo || TIPO[o.ev.tipo])}${!COM_PAC(o.ev.tipo) && o.ev.local ? ' (' + o.ev.local + ')' : ''}`);
+  if (ts.length) { l.push('', '*Tarefas*'); for (const t of ts) l.push(`• ${t.titulo}${t.hora ? ' até ' + t.hora : ''}`); }
+  if (!ocs.length && !ts.length) l.push('Nada marcado.');
+  abrirEnvio('Enviar agenda do dia', l.join('\n'), '', 'Atendimentos aparecem só como “Atendimento”, sem nome do paciente.');
+};
 acoes.evNovo = el => formEvento({ tipo: el.dataset.tipo || 'compromisso', data: el.dataset.day || (st().dia >= today() ? st().dia : today()) });
 acoes.evEditar = el => { const ev = app.db.eventos.find(e => e.id === el.dataset.id); if (ev) formEvento(clone(ev)); };
 
@@ -285,7 +319,7 @@ export function detalheOcorrencia(evId, orig) {
   : `<h2>Situação</h2><div class="stset s2">${Object.entries(STL_GERAL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
   <p class="note">Ao marcar, os alertas deste ${ev.tipo === 'atividade' ? 'item' : 'compromisso'} param. Toque de novo para desmarcar.</p>`}
   <div class="btns h"><button class="btn" data-act="evRemarcar" data-id="${ev.id}" data-orig="${o.orig}">${ic('move')}Remarcar</button><button class="btn" data-act="evRetorno" data-id="${ev.id}" data-orig="${o.orig}">${ic('plus')}Retorno</button></div>
-  <div class="btns"><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
+  <div class="btns h"><button class="btn" data-act="evEnviar" data-id="${ev.id}" data-orig="${o.orig}">${ic('send')}${COM_PAC(ev.tipo) ? 'Mensagem ao paciente' : 'Enviar resumo'}</button><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
   ${o.movida ? `<div class="btns"><button class="btn" data-act="evDesmover" data-id="${ev.id}" data-orig="${o.orig}">Desfazer remarcação</button></div>` : ''}
   <div class="btns h"><a class="btn" href="${linkGoogle(o)}" target="_blank" rel="noopener">${ic('ext')}Google Agenda</a><button class="btn dan" data-act="evExcluir" data-id="${ev.id}" data-orig="${o.orig}">Excluir</button></div>`);
 }
