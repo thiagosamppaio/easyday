@@ -422,3 +422,26 @@ body.travado main,body.travado #nav,body.travado #fab,body.travado #sheetWrap{fi
 .sg-ev.curto{display:flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0}
 .sg-ev.curto b{flex:1;min-width:0}
 .sg-ev.curto span{flex:none}
+
+/* semana: meia hora e modo em lista */
+.sg-horas span.meia{font-size:.64rem;opacity:.6}
+.sg-linhas i.meia{border-top-style:dashed;opacity:.55}
+.sg-modo{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+.sg-modo .chip{display:inline-flex;align-items:center;gap:6px}
+.sg-modo svg{width:15px;height:15px}
+.sl{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0;overflow:hidden;margin-top:8px;align-items:stretch}
+.sl-col{border-left:1px solid var(--line);min-width:0;display:flex;flex-direction:column}
+.sl-col:first-child{border-left:0}
+.sl-col.hoje{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.sl-col .sg-dia{border-bottom:1px solid var(--line);width:100%}
+.sl-itens{display:flex;flex-direction:column;gap:6px;padding:8px 6px 12px;min-height:220px}
+.sl-ev{display:block;width:100%;text-align:left;border-radius:9px;padding:6px 8px 6px 10px;background:color-mix(in srgb,var(--c) 14%,var(--card));border-left:3px solid var(--c);color:var(--ink)}
+.sl-ev:hover{background:color-mix(in srgb,var(--c) 26%,var(--card))}
+.sl-ev span{display:block;font-size:.74rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sl-ev b{display:block;font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-ev.feito{opacity:.62}
+.sl-ev.feito b::after{content:" ✓";color:var(--ok)}
+.sl-ev.off{opacity:.45}
+.sl-ev.off b{text-decoration:line-through}
+.sl-ev.conf{box-shadow:0 0 0 1.5px var(--danger)}
+.sl-ev.tarefa{--c:var(--warn);background:transparent;border:1px dashed var(--line);border-left:3px solid var(--warn)}

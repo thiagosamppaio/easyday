@@ -81,12 +81,30 @@ function vSemanaGrade() {
     const agora = d === t0 ? (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m >= h0 * 60 && m <= h1 * 60 ? `<i class="sg-agora" style="top:${(m - h0 * 60) / 60 * PX}px"></i>` : ''; })() : '';
     return `<div class="sg-col ${d === t0 ? 'hoje' : ''}" data-day="${d}">${evs}${agora}</div>`;
   }).join('');
-  const horas = [...Array(h1 - h0 + 1)].map((_, i) => `<span style="top:${i * PX}px">${pad(h0 + i)}:00</span>`).join('');
-  const linhas = [...Array(h1 - h0)].map((_, i) => `<i style="top:${i * PX}px"></i>`).join('');
-  return `<div class="sg card"><div class="sg-cab"><span></span>${cab}</div><div class="sg-corpo" style="height:${alt}px"><div class="sg-horas">${horas}</div><div class="sg-linhas">${linhas}</div>${cols}</div></div>`;
+  const horas = [...Array(h1 - h0 + 1)].map((_, i) => `<span style="top:${i * PX}px">${pad(h0 + i)}:00</span>${i < h1 - h0 ? `<span class="meia" style="top:${i * PX + PX / 2}px">${pad(h0 + i)}:30</span>` : ''}`).join('');
+  const linhas = [...Array(h1 - h0)].map((_, i) => `<i style="top:${i * PX}px"></i><i class="meia" style="top:${i * PX + PX / 2}px"></i>`).join('');
+  return `${seletorSemana('grade')}<div class="sg card"><div class="sg-cab"><span></span>${cab}</div><div class="sg-corpo" style="height:${alt}px"><div class="sg-horas">${horas}</div><div class="sg-linhas">${linhas}</div>${cols}</div></div>`;
+}
+// ---------- semana no computador: "por horário" (grade) ou "em lista" (colunas com os compromissos em sequência) ----------
+const K_SEMANA = 'easyday.semanaVisao';
+const visaoSemana = () => { try { return localStorage.getItem(K_SEMANA) || 'grade'; } catch (e) { return 'grade'; } };
+const seletorSemana = atual => `<div class="sg-modo"><button class="chip ${atual === 'grade' ? 'on' : ''}" data-act="sgVisao" data-v="grade">${ic('clock')}Por horário</button><button class="chip ${atual === 'lista' ? 'on' : ''}" data-act="sgVisao" data-v="lista">${ic('layers')}Em lista</button></div>`;
+acoes.sgVisao = el => { try { localStorage.setItem(K_SEMANA, el.dataset.v); } catch (e) { /* ignora */ } app.render(); };
+/** Semana em 7 colunas, cada uma com os compromissos do dia em ordem, sem escala de horas (bom para horários quebrados). */
+function vSemanaColunas() {
+  const w0 = iniSem(st().dia), t0 = today(), dias = [...Array(7)].map((_, i) => addDays(w0, i));
+  const ocs = ocorrencias(w0, addDays(w0, 6)).filter(o => !o.skip), conf = chavesEmConflito(ocs);
+  const col = d => {
+    const p = parse(d), f = fer(d), os = ocs.filter(o => o.data === d).sort((a, b) => a.ini.localeCompare(b.ini));
+    const ts = app.db.tarefas.filter(t => aberta(t) && t.prazo === d && passaFiltro(t)).sort(ordTarefa);
+    return `<div class="sl-col ${d === t0 ? 'hoje' : ''}"><button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}<i>${os.length ? os.length + ' compr.' : 'livre'}</i></button>
+    <div class="sl-itens">${os.map(o => `<button class="sl-ev ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${corServico(o.ev.servico)}" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}" title="${esc(evTitulo(o.ev))}"><span>${o.ini}${o.fim ? '–' + o.fim : ''}</span><b>${esc(evTitulo(o.ev))}</b></button>`).join('')}
+    ${ts.map(t => `<button class="sl-ev tarefa" data-act="tarefa" data-id="${t.id}"><span>${t.hora ? 'até ' + t.hora : 'tarefa'}</span><b>${esc(t.titulo)}</b></button>`).join('')}</div></div>`;
+  };
+  return `${seletorSemana('lista')}<div class="sl card">${dias.map(col).join('')}</div>`;
 }
 function vSemana() {
-  if (telaLarga()) return vSemanaGrade();
+  if (telaLarga()) return visaoSemana() === 'lista' ? vSemanaColunas() : vSemanaGrade();
   const w0 = iniSem(st().dia), t0 = today();
   let h = '';
   for (let i = 0; i < 7; i++) {

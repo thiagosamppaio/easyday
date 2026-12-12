@@ -2,7 +2,7 @@
 // cópias automáticas diárias e "desfazer".
 import { today, norm, uid } from './app-util.js';
 
-export const VERSAO_APP = '2.7.1';
+export const VERSAO_APP = '2.7.2';
 const KEY_V1 = 'agenda.dados.v1';   // versão 1 (nunca é apagada: fica como cópia de segurança)
 const KEY_V2 = 'agenda.dados.v2';   // reserva, usada só se o IndexedDB falhar
 const DB_NOME = 'agenda', DB_VER = 1;
