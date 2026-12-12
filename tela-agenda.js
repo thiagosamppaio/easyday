@@ -1,7 +1,8 @@
 // Agenda: visões dia / semana / mês, cadastro, detalhe, remarcação, conflitos e exclusão.
 import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, rotuloStatus, rotuloCampo, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao, evolucaoDaSessao, gravarEvolucao } from './app-dados.js';
-import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada } from './app-regras.js';
+import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada, periodosDoDia, diaFechado, turnosDoDia, fechadosDe } from './app-regras.js';
+import { faixaFechado } from './tela-fechado.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico, abrirEnvio } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
 
@@ -31,7 +32,7 @@ function render() {
 const domingoPrimeiro = () => app.db.cfg.semanaDomingo !== false;
 const iniSem = d => inicioSemanaTela(d, domingoPrimeiro());
 const fer = day => feriado(day, app.db.cfg.feriados !== false);
-const faixaFeriado = day => { const f = fer(day); return f ? `<div class="fer-faixa ${f.facultativo ? 'fac' : ''}">${ic('cal')}<span>${textoFeriado(f)}</span></div>` : ''; };
+const faixaFeriado = day => { const f = fer(day); return (f ? `<div class="fer-faixa ${f.facultativo ? 'fac' : ''}">${ic('cal')}<span>${textoFeriado(f)}</span></div>` : '') + faixaFechado(day); };
 function faixaSemana() {
   const d = st().dia, t0 = today(), w0 = iniSem(d);
   const ocs = ocorrencias(w0, addDays(w0, 6));
@@ -39,7 +40,7 @@ function faixaSemana() {
   for (let i = 0; i < 7; i++) {
     const day = addDays(w0, i), p = parse(day);
     const cs = [...new Set(ocs.filter(o => o.data === day).map(o => corServico(o.ev.servico)))].slice(0, 3);
-    h += `<button class="d ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''}" data-act="agDia" data-day="${day}"><span>${DOW[p.getDay()]}</span><b>${p.getDate()}</b><i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i></button>`;
+    h += `<button class="d ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''} ${diaFechado(day) ? 'fech' : ''}" data-act="agDia" data-day="${day}"><span>${DOW[p.getDay()]}</span><b>${p.getDate()}</b><i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i></button>`;
   }
   return `<div class="days">${h}</div>`;
 }
@@ -50,7 +51,7 @@ function listaDia(day, comTarefas = true) {
   if (conf.size) h += `<div class="banner">${ic('alert')}<span>Há compromissos com <b>horários sobrepostos</b> neste dia.</span></div>`;
   if (ocs.length) h += `<div class="list">${ocs.map(o => cartaoOcorrencia(o, conf)).join('')}</div>`;
   if (ts.length) h += `<h2>Tarefas com prazo neste dia</h2><div class="list">${ts.map(linhaTarefa).join('')}</div>`;
-  return { html: h, vazio: !ocs.length && !ts.length, n: ocs.length, nt: ts.length, fer: fer(day) };
+  return { html: h, vazio: !ocs.length && !ts.length, n: ocs.length, nt: ts.length, fer: fer(day) || (periodosDoDia(day).length ? { nome: '' } : null), fech: diaFechado(day) };
 }
 function vDia() {
   const d = st().dia, t0 = today();
@@ -58,7 +59,8 @@ function vDia() {
   const atrasadas = d === t0 ? app.db.tarefas.filter(t => atrasada(t, t0) && passaFiltro(t)).length : 0;
   return `${faixaSemana()}
   ${atrasadas ? `<button class="banner" data-act="irTarefasAtrasadas">${ic('alert')}<span>Você tem <b>${atrasadas}</b> tarefa${atrasadas > 1 ? 's' : ''} atrasada${atrasadas > 1 ? 's' : ''}</span></button>` : ''}
-  ${l.vazio ? faixaFeriado(d) + vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html + `<div class="btns"><button class="btn" data-act="enviarDia" data-day="${d}">${ic('send')}Enviar agenda do dia</button></div>`}`;
+  ${l.vazio ? faixaFeriado(d) + (l.fech ? '' : vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.')) : l.html + `<div class="btns"><button class="btn" data-act="enviarDia" data-day="${d}">${ic('send')}Enviar agenda do dia</button></div>`}
+  ${l.fech ? '' : `<button class="link fech-link" data-act="fechadoNovo" data-day="${d}">${ic('lock')}Fechar a agenda neste dia</button>`}`;
 }
 const telaLarga = () => matchMedia('(min-width:1100px)').matches;
 /** Semana em grade de horários (computador): 7 colunas, compromissos posicionados pelo horário. */
@@ -70,7 +72,7 @@ function vSemanaGrade() {
   for (const o of ocs) { h0 = Math.min(h0, Math.floor(mins(o.ini) / 60)); h1 = Math.max(h1, Math.ceil(mins(o.fim || addMin(o.ini, 60)) / 60)); }
   const PX = 76, alt = (h1 - h0) * PX;
   const cab = dias.map(d => { const p = parse(d), f = fer(d), nt = app.db.tarefas.filter(t => aberta(t) && t.prazo === d && passaFiltro(t)).length;
-    return `<button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer" title="${esc(f.nome)}">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}${nt ? `<i class="sg-t">${nt} tarefa${nt > 1 ? 's' : ''}</i>` : ''}</button>`; }).join('');
+    return `<button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${diaFechado(d) ? `<i class="sg-fer fech" title="${esc(diaFechado(d).motivo || 'Agenda fechada')}">${ic('lock')}${esc(diaFechado(d).motivo || 'fechado')}</i>` : f ? `<i class="sg-fer" title="${esc(f.nome)}">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}${nt ? `<i class="sg-t">${nt} tarefa${nt > 1 ? 's' : ''}</i>` : ''}</button>`; }).join('');
   const cols = dias.map(d => {
     const os = ocs.filter(o => o.data === d).sort((a, b) => a.ini.localeCompare(b.ini));
     // compromissos que se sobrepõem ficam lado a lado
@@ -79,7 +81,13 @@ function vSemanaGrade() {
     const evs = pos.map(({ o, a, b, k }) => { const c = corServico(o.ev.servico), top = (a - h0 * 60) / 60 * PX, hh = Math.max(20, (b - a) / 60 * PX - 2);
       return `<button class="sg-ev ${hh < 42 ? 'curto' : ''} ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${c};top:${top}px;height:${hh}px;left:calc(${k * 100 / nk}% + 3px);width:calc(${100 / nk}% - 6px)" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}" title="${esc(evTitulo(o.ev))} · ${o.ini}${o.fim ? '–' + o.fim : ''}"><b>${esc(evTitulo(o.ev))}</b><span>${hh < 42 ? o.ini : o.ini + (o.fim ? '–' + o.fim : '')}</span></button>`; }).join('');
     const agora = d === t0 ? (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m >= h0 * 60 && m <= h1 * 60 ? `<i class="sg-agora" style="top:${(m - h0 * 60) / 60 * PX}px"></i>` : ''; })() : '';
-    return `<div class="sg-col ${d === t0 ? 'hoje' : ''}" data-day="${d}">${evs}${agora}</div>`;
+    // fora do horário de atendimento (cinza) e períodos fechados (listrado)
+    const y = m => (m - h0 * 60) / 60 * PX, faixa = (a, b, cls, tit, rot) => b > a ? `<i class="sg-fech ${cls}" style="top:${y(a)}px;height:${y(b) - y(a)}px"${tit ? ` title="${esc(tit)}"` : ''}>${cls === 'bloq' && y(b) - y(a) > 40 ? `<span>${ic('lock')}${esc(rot || tit)}</span>` : ''}</i>` : '';
+    let fundo = '';
+    const ts = turnosDoDia(d);
+    if (ts) { let c = h0 * 60; for (const t of ts) { fundo += faixa(c, Math.min(mins(t.ini), h1 * 60), 'fora'); c = Math.max(c, mins(t.fim)); } fundo += faixa(c, h1 * 60, 'fora'); }
+    for (const p of periodosDoDia(d)) fundo += p.diaTodo ? faixa(h0 * 60, h1 * 60, 'bloq', p.motivo || 'Agenda fechada') : faixa(Math.max(h0 * 60, mins(p.ini)), Math.min(h1 * 60, mins(p.fim)), 'bloq', (p.motivo || 'Fechado') + ' ' + p.ini + '–' + p.fim, p.motivo || 'Fechado');
+    return `<div class="sg-col ${d === t0 ? 'hoje' : ''}" data-day="${d}">${fundo}${evs}${agora}</div>`;
   }).join('');
   const horas = [...Array(h1 - h0 + 1)].map((_, i) => `<span style="top:${i * PX}px">${pad(h0 + i)}:00</span>${i < h1 - h0 ? `<span class="meia" style="top:${i * PX + PX / 2}px">${pad(h0 + i)}:30</span>` : ''}`).join('');
   const linhas = [...Array(h1 - h0)].map((_, i) => `<i style="top:${i * PX}px"></i><i class="meia" style="top:${i * PX + PX / 2}px"></i>`).join('');
@@ -97,8 +105,8 @@ function vSemanaColunas() {
   const col = d => {
     const p = parse(d), f = fer(d), os = ocs.filter(o => o.data === d).sort((a, b) => a.ini.localeCompare(b.ini));
     const ts = app.db.tarefas.filter(t => aberta(t) && t.prazo === d && passaFiltro(t)).sort(ordTarefa);
-    return `<div class="sl-col ${d === t0 ? 'hoje' : ''}"><button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}<i>${os.length ? os.length + ' compr.' : 'livre'}</i></button>
-    <div class="sl-itens">${os.map(o => `<button class="sl-ev ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${corServico(o.ev.servico)}" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}" title="${esc(evTitulo(o.ev))}"><span>${o.ini}${o.fim ? '–' + o.fim : ''}</span><b>${esc(evTitulo(o.ev))}</b></button>`).join('')}
+    return `<div class="sl-col ${d === t0 ? 'hoje' : ''}"><button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}<i>${os.length ? os.length + ' compr.' : diaFechado(d) ? 'fechado' : 'livre'}</i></button>
+    <div class="sl-itens">${periodosDoDia(d).map(p => `<button class="sl-fech" data-act="fechadoEditar" data-id="${p.id}">${ic('lock')}<span>${p.diaTodo ? 'Dia todo' : p.ini + '–' + p.fim}</span><b>${esc(p.motivo || 'Agenda fechada')}</b></button>`).join('')}${os.map(o => `<button class="sl-ev ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${corServico(o.ev.servico)}" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}" title="${esc(evTitulo(o.ev))}"><span>${o.ini}${o.fim ? '–' + o.fim : ''}</span><b>${esc(evTitulo(o.ev))}</b></button>`).join('')}
     ${ts.map(t => `<button class="sl-ev tarefa" data-act="tarefa" data-id="${t.id}"><span>${t.hora ? 'até ' + t.hora : 'tarefa'}</span><b>${esc(t.titulo)}</b></button>`).join('')}</div></div>`;
   };
   return `${seletorSemana('lista')}<div class="sl card">${dias.map(col).join('')}</div>`;
@@ -109,7 +117,7 @@ function vSemana() {
   let h = '';
   for (let i = 0; i < 7; i++) {
     const day = addDays(w0, i), l = listaDia(day);
-    h += `<section class="wday ${day === t0 ? 'hoje' : ''}"><button class="wday-h" data-act="agAbrirDia" data-day="${day}"><b class="cap">${fmtShort(day)}${l.fer ? `<span class="fer">${l.fer.facultativo ? 'facultativo' : 'feriado'}</span>` : ''}</b><span>${l.n || l.nt ? [l.n ? l.n + ' compr.' : '', l.nt ? l.nt + ' tarefa' + (l.nt > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') : 'livre'}</span></button>${l.vazio && l.fer ? faixaFeriado(day) : l.html}</section>`;
+    h += `<section class="wday ${day === t0 ? 'hoje' : ''}"><button class="wday-h" data-act="agAbrirDia" data-day="${day}"><b class="cap">${fmtShort(day)}${l.fech ? '<span class="fer fech">fechado</span>' : l.fer && l.fer.nome ? `<span class="fer">${l.fer.facultativo ? 'facultativo' : 'feriado'}</span>` : ''}</b><span>${l.n || l.nt ? [l.n ? l.n + ' compr.' : '', l.nt ? l.nt + ' tarefa' + (l.nt > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') : 'livre'}</span></button>${l.vazio && l.fer ? faixaFeriado(day) : l.html}</section>`;
   }
   return h;
 }
@@ -122,13 +130,13 @@ function vMes() {
     const day = addDays(g0, i);
     if (i === 35 && day > m1) break;
     const os = ocs.filter(o => o.data === day), cs = [...new Set(os.map(o => corServico(o.ev.servico)))].slice(0, 3);
-    cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
+    cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''} ${diaFechado(day) ? 'fech' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
     <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}
     <span class="mc-l">${os.filter(o => !o.skip).sort((a, b) => a.ini.localeCompare(b.ini)).slice(0, 3).map(o => `<em style="--c:${corServico(o.ev.servico)}">${o.ini} ${esc(evTitulo(o.ev))}</em>`).join('')}${os.length > 3 ? `<em class="mais">+${os.length - 3}</em>` : ''}</span></button>`;
   }
   const l = listaDia(d);
   return `<div class="mes card"><div class="mh">${(domingoPrimeiro() ? ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] : ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']).map(x => `<span>${x}</span>`).join('')}</div><div class="mg">${cel}</div></div>
-  <h2 class="cap">${fmtLong(d)}</h2>${l.vazio ? faixaFeriado(d) + `<div class="empty sm">Nada marcado.</div>` : l.html}`;
+  <h2 class="cap">${fmtLong(d)}</h2>${l.vazio ? faixaFeriado(d) + (l.fech ? '' : `<div class="empty sm">Nada marcado.</div>`) : l.html}`;
 }
 telas.agenda = { render, swipe: n => mover(n) };
 
@@ -256,10 +264,10 @@ aoMudar.push((el) => {
 /** Mostra aviso de conflito no formulário; retorna true se deve parar para o usuário confirmar. */
 export function checarConflito(f, cand, ignorarId) {
   if (f.dataset.ok) return false;
-  const cs = conflitosDe(cand, ignorarId);
-  if (!cs.length) return false;
+  const cs = conflitosDe(cand, ignorarId), fx = fechadosDe(cand);
+  if (!cs.length && !fx.length) return false;
   const box = f.querySelector('.conflito');
-  box.innerHTML = `${ic('alert')}<div><b>Conflito de horário</b>${cs.slice(0, 3).map(o => `<div>${esc(evTitulo(o.ev, false))} · ${fmtShort(o.data)} ${o.ini}${o.fim ? '–' + o.fim : ''}</div>`).join('')}${cs.length > 3 ? `<div>e mais ${cs.length - 3}…</div>` : ''}</div>`;
+  box.innerHTML = `${ic('alert')}<div>${fx.length ? `<b>Agenda fechada</b>${fx.slice(0, 3).map(x => `<div>${fmtShort(x.o.data)} ${x.o.ini}: ${esc(x.motivo)}</div>`).join('')}${fx.length > 3 ? `<div>e mais ${fx.length - 3}…</div>` : ''}` : ''}${cs.length ? `<b${fx.length ? ' style="display:block;margin-top:6px"' : ''}>Conflito de horário</b>${cs.slice(0, 3).map(o => `<div>${esc(evTitulo(o.ev, false))} · ${fmtShort(o.data)} ${o.ini}${o.fim ? '–' + o.fim : ''}</div>`).join('')}${cs.length > 3 ? `<div>e mais ${cs.length - 3}…</div>` : ''}` : ''}</div>`;
   box.hidden = false;
   f.dataset.ok = '1';
   f.querySelector('[type=submit]').textContent = 'Salvar mesmo assim';
@@ -288,7 +296,7 @@ forms.evento = f => {
   const rep = g('rep') || 'nao';
   let ate = rep !== 'nao' ? g('ate') : ''; if (ate && ate < data) ate = '';
   const id = f.dataset.id, atual = id ? app.db.eventos.find(e => e.id === id) : null;
-  if (checarConflito(f, { data, ini, fim, rep, ate, occ: atual ? atual.occ : {} }, id)) return;
+  if (checarConflito(f, { tipo, data, ini, fim, rep, ate, occ: atual ? atual.occ : {} }, id)) return;
   if (comPac && pacId === '__novo') {
     const p = tocar({ id: uid(), nome: g('pacNovo'), pront: g('pacPront'), tel: g('pacTel'), servico: sv, obs: '', ativo: true }); app.db.pacientes.push(p); pacId = p.id;
   }
@@ -447,7 +455,7 @@ forms.remarcar = f => {
   const orig = f.dataset.orig, data = f.data.value, ini = f.ini.value; let fim = f.fim.value;
   if (!data || !ini) return aviso('Informe data e horário');
   if (fim && fim <= ini) fim = '';
-  if (checarConflito(f, { data, ini, fim, rep: 'nao' }, f.modo.value === 'retorno' ? null : ev.id)) return;
+  if (checarConflito(f, { tipo: ev.tipo, data, ini, fim, rep: 'nao' }, f.modo.value === 'retorno' ? null : ev.id)) return;
   marcarDesfazer();
   if (f.modo.value === 'retorno') {
     // novo item na nova data, com os mesmos dados (paciente, serviço, local, lembretes); o original fica como está

@@ -111,6 +111,41 @@ export function conflitosDe(cand, ignorarId) {
   return res;
 }
 
+// ---------- agenda fechada (períodos bloqueados e horário de atendimento) ----------
+export const periodos = () => (app.db.bloqueios || []).filter(b => b.tipo === 'periodo');
+export const expediente = () => (app.db.bloqueios || []).find(b => b.id === 'expediente') || null;
+export const periodosDoDia = day => periodos().filter(b => b.de <= day && day <= (b.ate || b.de)).sort((a, b) => (a.diaTodo ? '' : a.ini).localeCompare(b.diaTodo ? '' : b.ini));
+export const diaFechado = day => periodosDoDia(day).find(b => b.diaTodo) || null;
+/** Turnos de atendimento do dia da semana (0 = domingo) ou null se o horário de atendimento estiver desligado. */
+export function turnosDoDia(day) {
+  const ex = expediente(); if (!ex || !ex.ativo) return null;
+  return ((ex.dias || {})[parse(day).getDay()] || []).filter(t => t.ini && t.fim && t.fim > t.ini);
+}
+export const textoTurnos = ts => ts.map(t => t.ini + '–' + t.fim).join(' e ');
+/** Por que este horário está fechado? Devolve o motivo ou null. O horário de atendimento vale só para atendimentos. */
+export function motivoFechado(day, ini, fim, tipo) {
+  const a = minutos(ini), b = fim && fim > ini ? minutos(fim) : a + 1;
+  for (const p of periodosDoDia(day)) {
+    if (p.diaTodo) return p.motivo || 'Agenda fechada';
+    if (a < minutos(p.fim) && minutos(p.ini) < b) return (p.motivo || 'Agenda fechada') + ' (' + p.ini + '–' + p.fim + ')';
+  }
+  if (tipo === 'atendimento') {
+    const ts = turnosDoDia(day);
+    if (ts && !ts.some(t => minutos(t.ini) <= a && b <= minutos(t.fim))) return ts.length ? 'Fora do horário de atendimento (' + textoTurnos(ts) + ')' : 'Dia sem atendimento';
+  }
+  return null;
+}
+/** Ocorrências do candidato (próximos 60 dias, se repetir) que caem em horário fechado. */
+export function fechadosDe(cand) {
+  const tmp = Object.assign({ id: '__cand', occ: {} }, cand);
+  const ate = tmp.rep === 'nao' ? tmp.data : (tmp.ate && tmp.ate < addDays(tmp.data, 60) ? tmp.ate : addDays(tmp.data, 60));
+  return ocorrenciasDe([tmp], tmp.data, ate).map(o => ({ o, motivo: motivoFechado(o.data, o.ini, o.fim, cand.tipo) })).filter(x => x.motivo);
+}
+/** Ocorrências já marcadas que caem dentro de um período fechado. */
+export function ocorrenciasNoPeriodo(p) {
+  return ocorrenciasDe(app.db.eventos, p.de, p.ate || p.de).filter(o => !naoAconteceu(o) && o.status !== 'realizado' && (p.diaTodo || (minutos(o.ini) < minutos(p.fim) && minutos(p.ini) < (o.fim && o.fim > o.ini ? minutos(o.fim) : minutos(o.ini) + 1))));
+}
+
 // ---------- tarefas ----------
 export const aberta = t => t.status === 'pendente' || t.status === 'andamento';
 export const atrasada = (t, t0 = today()) => aberta(t) && !!t.prazo && t.prazo < t0;

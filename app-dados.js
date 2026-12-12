@@ -2,7 +2,7 @@
 // cópias automáticas diárias e "desfazer".
 import { today, norm, uid } from './app-util.js';
 
-export const VERSAO_APP = '2.7.2';
+export const VERSAO_APP = '2.8.0';
 const KEY_V1 = 'agenda.dados.v1';   // versão 1 (nunca é apagada: fica como cópia de segurança)
 const KEY_V2 = 'agenda.dados.v2';   // reserva, usada só se o IndexedDB falhar
 const DB_NOME = 'agenda', DB_VER = 1;
@@ -22,7 +22,8 @@ export function novo() {
     v: 2, nome: '',
     cfg: { discreto: false, boas: false, esfera: '', tema: 'classico', atraso: { ativo: true, intervalo: 120, de: '08:00', ate: '20:00' }, backup: { email: '', lembrete: true, ultimo: 0, auto: false, autoUltimo: 0, driveUltimo: 0, driveErro: '' }, feriados: true, semanaDomingo: true, ofertarEnvio: true, obrig: { servico: true, servicoTarefa: false, termino: false, local: false }, lembretePadrao: { atendimento: 15, compromisso: 15, atividade: 15, tarefa: 15 } },
     servicos: [], eventos: [], tarefas: [], pacientes: [], projetos: [], notas: [],
-    evolucoes: [],   // evoluções de prontuário: { id, pac, ev, orig, data, texto, criadoEm, atualizadoEm }
+    evolucoes: [],
+    bloqueios: [],   // agenda fechada: períodos { id, tipo:'periodo', de, ate, diaTodo, ini, fim, motivo } e o horário de atendimento { id:'expediente', tipo:'expediente', ativo, dias }   // evoluções de prontuário: { id, pac, ev, orig, data, texto, criadoEm, atualizadoEm }
     exclusoes: [],   // registro de itens excluídos (preparação para sincronização futura)
   };
 }
@@ -53,7 +54,7 @@ export function migrar(d) {
   n.cfg.atraso = Object.assign(novo().cfg.atraso, (d.cfg || {}).atraso || {});
   n.cfg.backup = Object.assign(novo().cfg.backup, (d.cfg || {}).backup || {});
   n.cfg.obrig = Object.assign(novo().cfg.obrig, (d.cfg || {}).obrig || {});
-  for (const k of ['servicos', 'eventos', 'tarefas', 'pacientes', 'projetos', 'notas', 'evolucoes', 'exclusoes']) if (!Array.isArray(n[k])) n[k] = [];
+  for (const k of ['servicos', 'eventos', 'tarefas', 'pacientes', 'projetos', 'notas', 'evolucoes', 'bloqueios', 'exclusoes']) if (!Array.isArray(n[k])) n[k] = [];
   n.tarefas.forEach(t => { t.subtarefas = t.subtarefas || []; t.historico = t.historico || []; t.status = t.status || 'pendente'; t.categoria = t.categoria || ''; });
   n.eventos.forEach(e => { e.occ = e.occ || {}; });
   n.servicos.forEach(s => { s.esfera = s.esfera || 'profissional'; });

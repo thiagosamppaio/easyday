@@ -3,7 +3,7 @@
 // Cada item tem "atualizadoEm"; na mescla vence a versão mais recente de cada item e as exclusões são respeitadas.
 import { app } from './app-dados.js';
 
-const COLS = { eventos: 'evento', tarefas: 'tarefa', pacientes: 'paciente', servicos: 'servico', evolucoes: 'evolucao', projetos: 'projeto', notas: 'nota' };
+const COLS = { eventos: 'evento', tarefas: 'tarefa', pacientes: 'paciente', servicos: 'servico', evolucoes: 'evolucao', bloqueios: 'bloqueio', projetos: 'projeto', notas: 'nota' };
 const K_CHAVE = 'easyday.sync.chave', K_SNAP = 'easyday.sync.snap', K_INFO = 'easyday.sync.info';
 const ITER = 210000;
 

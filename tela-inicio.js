@@ -88,6 +88,7 @@ export function abrirCaptura() {
    <button class="item" data-act="evNovo" data-tipo="atendimento">${ic('user')}<div class="grow"><div class="t">Atendimento</div><div class="meta">Sessão com paciente</div></div></button>
    <button class="item" data-act="evNovo" data-tipo="compromisso">${ic('cal')}<div class="grow"><div class="t">Compromisso</div><div class="meta">Reunião, consulta, evento</div></div></button>
    <button class="item" data-act="evNovo" data-tipo="atividade">${ic('clock')}<div class="grow"><div class="t">Atividade</div><div class="meta">Grupo, oficina, visita, aula</div></div></button>
+   <button class="item" data-act="fechadoNovo">${ic('lock')}<div class="grow"><div class="t">Fechar agenda</div><div class="meta">Férias, folga, capacitação, reunião</div></div></button>
    <button class="item" data-act="tarefaNova">${ic('tasks')}<div class="grow"><div class="t">Tarefa detalhada</div><div class="meta">Com categoria, subtarefas e lembrete</div></div></button>
   </div>`);
 }

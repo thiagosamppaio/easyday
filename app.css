@@ -445,3 +445,39 @@ body.travado main,body.travado #nav,body.travado #fab,body.travado #sheetWrap{fi
 .sl-ev.off b{text-decoration:line-through}
 .sl-ev.conf{box-shadow:0 0 0 1.5px var(--danger)}
 .sl-ev.tarefa{--c:var(--warn);background:transparent;border:1px dashed var(--line);border-left:3px solid var(--warn)}
+/* agenda fechada */
+.fech-faixa{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;margin:0 0 10px;color:var(--ink);font-size:.9rem;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 10%,var(--card)) 0 8px,var(--card) 8px 16px);border:1px dashed color-mix(in srgb,var(--mute) 45%,transparent)}
+.fech-faixa svg{color:var(--mute);flex:none}
+.fech-faixa small{color:var(--mute)}
+.fech-link{display:inline-flex;align-items:center;gap:6px;margin:12px 4px 4px;color:var(--mute)}
+.fech-link svg{width:16px;height:16px}
+.pill.fech{display:inline-flex;align-items:center;gap:3px;background:color-mix(in srgb,var(--mute) 16%,transparent)}
+.pill.fech svg{width:11px;height:11px}
+.d.fech b,.mc.fech b{text-decoration:line-through;color:var(--mute)}
+.mc.fech{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 9%,transparent) 0 6px,transparent 6px 12px)}
+.wday-h .fer.fech{color:var(--mute)}
+.sg-fech{position:absolute;left:0;right:0;pointer-events:none;z-index:0}
+.sg-fech.fora{background:color-mix(in srgb,var(--mute) 9%,transparent)}
+.sg-fech.bloq{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 16%,transparent) 0 7px,transparent 7px 14px);border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);pointer-events:auto}
+.sg-fech.bloq span{position:sticky;top:4px;display:flex;align-items:center;gap:4px;margin:4px;padding:2px 6px;border-radius:6px;background:var(--card);font-size:.72rem;font-weight:600;color:var(--mute);width:max-content;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-fech.bloq svg,.sg-fer.fech svg{width:11px;height:11px}
+.sg-ev{z-index:1}
+.sg-fer.fech{display:inline-flex;align-items:center;gap:3px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sl-fech{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;border-radius:9px;padding:6px 8px;color:var(--mute);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mute) 12%,var(--card)) 0 6px,var(--card) 6px 12px);border:1px dashed var(--line);font-size:.78rem}
+.sl-fech svg{width:12px;height:12px}
+.sl-fech b{color:var(--ink);font-size:.82rem}
+.exp{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
+.exp-dia{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.exp-nome{display:flex;align-items:center;gap:8px;min-width:110px;font-weight:600}
+.exp-nome input{width:18px;height:18px;accent-color:var(--acc)}
+.exp-turnos{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.exp-turnos .in{width:auto;min-width:0;padding:6px 8px}
+.exp-turnos span{color:var(--mute);font-size:.85rem}
+.exp-turnos details{display:flex;align-items:center;gap:6px}
+.exp-turnos details[open]{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.exp-turnos summary{color:var(--acc);font-size:.82rem;font-weight:600;cursor:pointer;list-style:none}
+.exp-turnos details[open] summary{width:100%}
+.exp-dia.off .exp-turnos{display:none}
+.exp-dia.off .exp-nome{color:var(--mute);font-weight:500}
+.sl-fech{overflow:hidden}
+.sl-fech b,.sl-fech span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

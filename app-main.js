@@ -9,6 +9,7 @@ import './tela-tarefas.js';
 import './tela-pacientes.js';
 import './tela-servicos.js';
 import './tela-busca.js';
+import './tela-fechado.js';
 import { formNome, importarArquivo, instalacao, backupAutomatico, backupDrive } from './tela-mais.js';
 import { sincronizar, agendarSync, estadoSync, temSenha } from './app-sync.js';
 import { iniciarWeb, webConectado, entrarComGoogle, travar, temPin, sairDesteComputador } from './app-web.js';
