@@ -39,7 +39,7 @@ app.render = render;
 function faixaWeb() {
   if (!app.web) return '';
   if (!temSenha()) return app.st.tab === 'inicio' ? `<div class="card web-boas">${ic('rep')}<div class="grow"><b>Usar a agenda do celular neste computador</b><span>Entre com a mesma conta Google conectada no celular e digite a senha de sincronização.</span></div><button class="btn pri" data-act="webEntrar">Entrar com Google</button></div>` : '';
-  if (!webConectado()) return `<button class="banner" data-act="webEntrar">${ic('rep')}<span>Conecte de novo ao Google para sincronizar com o celular (a conexão vale por 1 hora). <b>Conectar</b></span></button>`;
+  if (!webConectado()) return `<button class="banner" data-act="webEntrar">${ic('rep')}<span>Clique em qualquer lugar da agenda para reconectar ao Google e sincronizar com o celular. <b>Conectar</b></span></button>`;
   return '';
 }
 function rodapeNav() {

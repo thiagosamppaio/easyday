@@ -7,14 +7,15 @@ import { definirTransporte, sincronizar, estadoSync, temSenha } from './app-sync
 export const WEB_CLIENT_ID = '37457195471-8m1tmqqgdtuimi0e5j6bhnkulo5b407t.apps.googleusercontent.com';
 const ESCOPO = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
-const SYNC = 'easyday-sync.json', K_TOKEN = 'easyday.web.token', K_LOGADO = 'easyday.web.logado', K_PIN = 'easyday.web.pin';
+const SYNC = 'easyday-sync.json', K_TOKEN = 'easyday.web.token', K_LOGADO = 'easyday.web.logado', K_PIN = 'easyday.web.pin', K_CONTA = 'easyday.web.conta';
 
 export const ehWeb = () => !app.nativo;
 const lerJ = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch (e) { return null; } };
 const gravarJ = (s, k, v) => { try { if (v === null) s.removeItem(k); else s.setItem(k, JSON.stringify(v)); } catch (e) { /* ignora */ } };
 
 // ---------- login com Google (Google Identity Services, sem servidor) ----------
-let token = lerJ(sessionStorage, K_TOKEN);
+// o token fica guardado neste navegador até vencer (1 hora), para reabrir a página e já sincronizar
+let token = lerJ(localStorage, K_TOKEN) || lerJ(sessionStorage, K_TOKEN);
 let gis = null;
 function carregarGIS() {
   if (gis) return gis;
@@ -28,33 +29,61 @@ function carregarGIS() {
 }
 export const webConectado = () => !!(token && token.exp > Date.now() + 60000);
 export const jaEntrouAntes = () => !!localStorage.getItem(K_LOGADO);
+let cliente = null, pendente = null;
+function prepararCliente() {
+  if (cliente || !(window.google && google.accounts && google.accounts.oauth2)) return cliente;
+  cliente = google.accounts.oauth2.initTokenClient({
+    client_id: WEB_CLIENT_ID, scope: ESCOPO,
+    callback: r => {
+      const p = pendente; pendente = null; if (!p) return;
+      if (r.error || !r.access_token) return p.erro(new Error(r.error || 'Login cancelado'));
+      token = { v: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
+      gravarJ(localStorage, K_TOKEN, token); try { localStorage.setItem(K_LOGADO, '1'); } catch (e) { /* ignora */ }
+      if (!localStorage.getItem(K_CONTA)) lembrarConta();
+      p.ok(true);
+    },
+    error_callback: e => { const p = pendente; pendente = null; if (p) p.erro(new Error(e && e.type === 'popup_closed' ? 'Login cancelado' : 'A janela do Google foi bloqueada. Permita pop-ups para este site.')); },
+  });
+  return cliente;
+}
+/** Guarda o e-mail da conta (só neste navegador) para a renovação escolher a conta sozinha. */
+async function lembrarConta() {
+  try { const r = await drive('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'); const j = await r.json(); if (j.user && j.user.emailAddress) localStorage.setItem(K_CONTA, j.user.emailAddress); } catch (e) { /* ignora */ }
+}
+/** Pede o token ao Google. Precisa ser chamado dentro de um clique (senão o navegador bloqueia a janelinha). */
+function pedirToken(prompt) {
+  const cli = prepararCliente(); if (!cli) return Promise.reject(new Error('Google ainda carregando'));
+  return new Promise((ok, erro) => {
+    pendente = { ok, erro };
+    const conta = localStorage.getItem(K_CONTA);
+    cli.requestAccessToken(Object.assign({ prompt }, conta ? { login_hint: conta } : {}));
+  });
+}
 /** Abre a janelinha do Google (precisa vir de um clique). */
 export async function entrarComGoogle() {
-  await carregarGIS();
-  return new Promise((ok, erro) => {
-    const cli = google.accounts.oauth2.initTokenClient({
-      client_id: WEB_CLIENT_ID, scope: ESCOPO,
-      callback: r => {
-        if (r.error || !r.access_token) return erro(new Error(r.error || 'Login cancelado'));
-        token = { v: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
-        gravarJ(sessionStorage, K_TOKEN, token); try { localStorage.setItem(K_LOGADO, '1'); } catch (e) { /* ignora */ }
-        ok(true);
-      },
-      error_callback: e => erro(new Error(e && e.type === 'popup_closed' ? 'Login cancelado' : 'A janela do Google foi bloqueada. Permita pop-ups para este site.')),
-    });
-    cli.requestAccessToken({ prompt: jaEntrouAntes() ? '' : 'consent' });
-  });
+  if (!prepararCliente()) { await carregarGIS(); prepararCliente(); }
+  return pedirToken(jaEntrouAntes() ? '' : 'consent');
+}
+// renovação "quase automática": no primeiro clique ou tecla depois de abrir a página (ou quando a hora vence),
+// o app reconecta sozinho; a janelinha do Google abre e fecha em seguida, sem pedir nada.
+let ultimaTentativa = 0;
+function renovarNoGesto(ev) {
+  if (webConectado() || !temSenha() || !jaEntrouAntes() || pendente) return;
+  if (ev && ev.target && ev.target.closest && ev.target.closest('[data-act=webEntrar]')) return;
+  if (Date.now() - ultimaTentativa < 120000 || !prepararCliente()) return;
+  ultimaTentativa = Date.now();
+  pedirToken('').then(() => { app.render(); sincronizar(); }).catch(() => { /* fica o aviso "Conectar" */ });
 }
 function sairGoogle() {
   if (token && window.google && google.accounts && google.accounts.oauth2) { try { google.accounts.oauth2.revoke(token.v, () => {}); } catch (e) { /* ignora */ } }
-  token = null; gravarJ(sessionStorage, K_TOKEN, null);
+  token = null; gravarJ(sessionStorage, K_TOKEN, null); gravarJ(localStorage, K_TOKEN, null);
 }
 
 // ---------- Drive (REST) ----------
 async function drive(url, opt = {}) {
   if (!webConectado()) throw new Error('reconectar');
   const r = await fetch(url, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + token.v }, opt.headers || {}) }));
-  if (r.status === 401) { token = null; gravarJ(sessionStorage, K_TOKEN, null); throw new Error('reconectar'); }
+  if (r.status === 401) { token = null; gravarJ(sessionStorage, K_TOKEN, null); gravarJ(localStorage, K_TOKEN, null); throw new Error('reconectar'); }
   if (!r.ok) throw new Error('Drive ' + r.status);
   return r;
 }
@@ -130,6 +159,9 @@ export function iniciarWeb() {
   if (temPin()) travar();
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, () => { ultimoUso = Date.now(); }, { passive: true }));
   setInterval(() => { if (!travado && temPin() && Date.now() - ultimoUso > MIN_INATIVO * 60000) travar(); }, 20000);
-  // o token do Google dura 1 hora; perto de vencer, a sincronização pede um clique para renovar
+  // carrega o Google já na abertura, para a renovação poder acontecer no primeiro clique
+  if (temSenha() && jaEntrouAntes()) carregarGIS().then(prepararCliente).catch(() => {});
+  ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, renovarNoGesto, true));
+  // o token do Google dura 1 hora; perto de vencer, renova no próximo clique
   setInterval(() => { if (temSenha() && !webConectado() && estadoSync.fase !== 'reconectar') sincronizar(); }, 60000);
 }
