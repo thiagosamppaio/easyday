@@ -376,7 +376,7 @@ textarea.evo-txt{min-height:120px;line-height:1.45}
 }
 /* semana em grade de horários */
 .sg{padding:0;overflow:hidden;margin-top:12px}
-.sg-cab{display:grid;grid-template-columns:56px repeat(7,1fr);border-bottom:1px solid var(--line)}
+.sg-cab{display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line)}
 .sg-dia{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px}
 .sg-dia small{font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
 .sg-dia b{font-size:1.2rem;font-weight:600;width:34px;height:34px;display:grid;place-items:center;border-radius:50%}
@@ -386,7 +386,7 @@ textarea.evo-txt{min-height:120px;line-height:1.45}
 .sg-dia i{font-style:normal;font-size:.68rem;color:var(--mute)}
 .sg-dia .sg-fer{color:var(--danger)}
 .sg-dia .sg-t{color:var(--warn)}
-.sg-corpo{position:relative;display:grid;grid-template-columns:56px repeat(7,1fr);margin:12px 0}
+.sg-corpo{position:relative;display:grid;grid-template-columns:56px repeat(7,minmax(0,1fr));margin:12px 0}
 .sg-horas{position:relative}
 .sg-horas span{position:absolute;right:8px;font-size:.72rem;color:var(--mute);transform:translateY(-50%)}
 .sg-linhas{position:absolute;left:56px;right:0;top:0;bottom:0;pointer-events:none}
@@ -414,3 +414,11 @@ body.travado main,body.travado #nav,body.travado #fab,body.travado #sheetWrap{fi
 .trava-box input{font-size:1.6rem;letter-spacing:.4em;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
 .trava-erro{color:var(--danger);font-size:.85rem;min-height:1.1em}
 .trava-sair{font-size:.8rem;justify-self:center}
+
+/* mês e semana no computador: colunas nunca alargam por causa de nomes longos */
+.mh,.mg{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+.mc{min-width:0;overflow:hidden}
+.sg-col{min-width:0}
+.sg-ev.curto{display:flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0}
+.sg-ev.curto b{flex:1;min-width:0}
+.sg-ev.curto span{flex:none}

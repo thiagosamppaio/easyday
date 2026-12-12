@@ -68,7 +68,7 @@ function vSemanaGrade() {
   const mins = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
   let h0 = 7, h1 = 19;
   for (const o of ocs) { h0 = Math.min(h0, Math.floor(mins(o.ini) / 60)); h1 = Math.max(h1, Math.ceil(mins(o.fim || addMin(o.ini, 60)) / 60)); }
-  const PX = 52, alt = (h1 - h0) * PX;
+  const PX = 76, alt = (h1 - h0) * PX;
   const cab = dias.map(d => { const p = parse(d), f = fer(d), nt = app.db.tarefas.filter(t => aberta(t) && t.prazo === d && passaFiltro(t)).length;
     return `<button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer" title="${esc(f.nome)}">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}${nt ? `<i class="sg-t">${nt} tarefa${nt > 1 ? 's' : ''}</i>` : ''}</button>`; }).join('');
   const cols = dias.map(d => {
@@ -77,7 +77,7 @@ function vSemanaGrade() {
     const fins = []; const pos = os.map(o => { const a = mins(o.ini), b = Math.max(a + 20, mins(o.fim || addMin(o.ini, 60))); let k = fins.findIndex(f => f <= a); if (k < 0) { k = fins.length; fins.push(b); } else fins[k] = b; return { o, a, b, k }; });
     const nk = Math.max(1, fins.length);
     const evs = pos.map(({ o, a, b, k }) => { const c = corServico(o.ev.servico), top = (a - h0 * 60) / 60 * PX, hh = Math.max(20, (b - a) / 60 * PX - 2);
-      return `<button class="sg-ev ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${c};top:${top}px;height:${hh}px;left:calc(${k * 100 / nk}% + 3px);width:calc(${100 / nk}% - 6px)" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}"><b>${esc(evTitulo(o.ev))}</b><span>${o.ini}${o.fim ? '–' + o.fim : ''}</span></button>`; }).join('');
+      return `<button class="sg-ev ${hh < 42 ? 'curto' : ''} ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${c};top:${top}px;height:${hh}px;left:calc(${k * 100 / nk}% + 3px);width:calc(${100 / nk}% - 6px)" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}" title="${esc(evTitulo(o.ev))} · ${o.ini}${o.fim ? '–' + o.fim : ''}"><b>${esc(evTitulo(o.ev))}</b><span>${hh < 42 ? o.ini : o.ini + (o.fim ? '–' + o.fim : '')}</span></button>`; }).join('');
     const agora = d === t0 ? (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m >= h0 * 60 && m <= h1 * 60 ? `<i class="sg-agora" style="top:${(m - h0 * 60) / 60 * PX}px"></i>` : ''; })() : '';
     return `<div class="sg-col ${d === t0 ? 'hoje' : ''}" data-day="${d}">${evs}${agora}</div>`;
   }).join('');
