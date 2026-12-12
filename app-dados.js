@@ -1,8 +1,8 @@
 // Armazenamento: IndexedDB (principal), localStorage (reserva), migração de versões,
 // cópias automáticas diárias e "desfazer".
-import { today, norm } from './app-util.js';
+import { today, norm, uid } from './app-util.js';
 
-export const VERSAO_APP = '2.4.4';
+export const VERSAO_APP = '2.7';
 const KEY_V1 = 'agenda.dados.v1';   // versão 1 (nunca é apagada: fica como cópia de segurança)
 const KEY_V2 = 'agenda.dados.v2';   // reserva, usada só se o IndexedDB falhar
 const DB_NOME = 'agenda', DB_VER = 1;
@@ -22,6 +22,7 @@ export function novo() {
     v: 2, nome: '',
     cfg: { discreto: false, boas: false, esfera: '', tema: 'classico', atraso: { ativo: true, intervalo: 120, de: '08:00', ate: '20:00' }, backup: { email: '', lembrete: true, ultimo: 0, auto: false, autoUltimo: 0, driveUltimo: 0, driveErro: '' }, feriados: true, semanaDomingo: true, ofertarEnvio: true, obrig: { servico: true, servicoTarefa: false, termino: false, local: false }, lembretePadrao: { atendimento: 15, compromisso: 15, atividade: 15, tarefa: 15 } },
     servicos: [], eventos: [], tarefas: [], pacientes: [], projetos: [], notas: [],
+    evolucoes: [],   // evoluções de prontuário: { id, pac, ev, orig, data, texto, criadoEm, atualizadoEm }
     exclusoes: [],   // registro de itens excluídos (preparação para sincronização futura)
   };
 }
@@ -52,7 +53,7 @@ export function migrar(d) {
   n.cfg.atraso = Object.assign(novo().cfg.atraso, (d.cfg || {}).atraso || {});
   n.cfg.backup = Object.assign(novo().cfg.backup, (d.cfg || {}).backup || {});
   n.cfg.obrig = Object.assign(novo().cfg.obrig, (d.cfg || {}).obrig || {});
-  for (const k of ['servicos', 'eventos', 'tarefas', 'pacientes', 'projetos', 'notas', 'exclusoes']) if (!Array.isArray(n[k])) n[k] = [];
+  for (const k of ['servicos', 'eventos', 'tarefas', 'pacientes', 'projetos', 'notas', 'evolucoes', 'exclusoes']) if (!Array.isArray(n[k])) n[k] = [];
   n.tarefas.forEach(t => { t.subtarefas = t.subtarefas || []; t.historico = t.historico || []; t.status = t.status || 'pendente'; t.categoria = t.categoria || ''; });
   n.eventos.forEach(e => { e.occ = e.occ || {}; });
   n.servicos.forEach(s => { s.esfera = s.esfera || 'profissional'; });
@@ -175,6 +176,23 @@ export function tocar(o) { o.atualizadoEm = Date.now(); if (!o.criadoEm) o.criad
 export function registrarExclusao(tipo, id) {
   app.db.exclusoes.push({ tipo, id, em: Date.now() });
   if (app.db.exclusoes.length > 2000) app.db.exclusoes.splice(0, 500);
+}
+// ---------- evoluções de prontuário ----------
+/** Evolução ligada a uma sessão (atendimento + data original da ocorrência). */
+export const evolucaoDaSessao = (evId, orig) => app.db.evolucoes.find(x => x.ev === evId && x.orig === orig);
+/** Evoluções de um paciente, da mais recente para a mais antiga. */
+export const evolucoesDoPaciente = pac => app.db.evolucoes.filter(x => x.pac === pac).sort((a, b) => (b.data + (b.hora || '')).localeCompare(a.data + (a.hora || '')) || b.criadoEm - a.criadoEm);
+/** Cria, atualiza ou (texto vazio) apaga uma evolução. Devolve a evolução ou null. */
+export function gravarEvolucao(dados) {
+  const texto = String(dados.texto || '').trim();
+  let e = dados.id ? app.db.evolucoes.find(x => x.id === dados.id) : (dados.ev ? evolucaoDaSessao(dados.ev, dados.orig) : null);
+  if (!texto) {
+    if (e) { app.db.evolucoes = app.db.evolucoes.filter(x => x !== e); registrarExclusao('evolucao', e.id); }
+    return null;
+  }
+  if (!e) { e = { id: uid(), pac: dados.pac, ev: dados.ev || '', orig: dados.orig || '', data: dados.data, hora: dados.hora || '', texto: '' }; app.db.evolucoes.push(e); }
+  Object.assign(e, { texto, data: dados.data || e.data, hora: dados.hora ?? e.hora });
+  return tocar(e);
 }
 export const servico = id => app.db.servicos.find(s => s.id === id);
 export const paciente = id => app.db.pacientes.find(p => p.id === id);

@@ -1,6 +1,6 @@
 // Inicialização, navegação e eventos globais.
 import { $, ic, today, TEMAS } from './app-util.js';
-import { app, carregar } from './app-dados.js';
+import { app, carregar, salvar as salvarDados } from './app-dados.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, sheetAberta, fecharFolha, aviso } from './app-ui.js';
 import { verificar, agendarSincronizacao, sincronizarAlarmes, definirSW } from './app-notif.js';
 import { abrirCaptura } from './tela-inicio.js';
@@ -10,8 +10,10 @@ import './tela-pacientes.js';
 import './tela-servicos.js';
 import './tela-busca.js';
 import { formNome, importarArquivo, instalacao, backupAutomatico, backupDrive } from './tela-mais.js';
+import { sincronizar, agendarSync, estadoSync, temSenha } from './app-sync.js';
+import { iniciarWeb, webConectado, entrarComGoogle, travar, temPin, sairDesteComputador } from './app-web.js';
 
-const NAV = [['inicio', 'home', 'Início'], ['agenda', 'cal', 'Agenda'], ['tarefas', 'tasks', 'Tarefas'], ['mais', 'more', 'Mais']];
+const NAV = [['inicio', 'home', 'Início'], ['agenda', 'cal', 'Agenda'], ['tarefas', 'tasks', 'Tarefas'], ['pacientes', 'users', 'Pacientes', 'so-desk'], ['servicos', 'layers', 'Serviços', 'so-desk'], ['mais', 'more', 'Mais']];
 
 /** Aplica o tema escolhido (cores) à página e à barra do navegador. */
 function aplicarTema() {
@@ -22,15 +24,43 @@ function aplicarTema() {
 function render() {
   aplicarTema();
   const st = app.st, tela = telas[st.tab] || telas.inicio;
-  $('#main').innerHTML = tela.render();
-  const aba = tela.aba || st.tab;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === aba));
+  document.body.dataset.tab = st.tab;
+  $('#main').innerHTML = faixaWeb() + tela.render();
+  const aba = tela.aba || st.tab, largo = matchMedia('(min-width:1100px)').matches;
+  document.querySelectorAll('#nav button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (largo ? st.tab : aba)));
+  rodapeNav();
   $('#fab').style.display = tela.fab === null ? 'none' : '';
   if (tela.depois) tela.depois();
 }
 app.render = render;
+
+// ---------- computador: avisos de conexão e rodapé do menu lateral ----------
+function faixaWeb() {
+  if (!app.web) return '';
+  if (!temSenha()) return app.st.tab === 'inicio' ? `<div class="card web-boas">${ic('rep')}<div class="grow"><b>Usar a agenda do celular neste computador</b><span>Entre com a mesma conta Google conectada no celular e digite a senha de sincronização.</span></div><button class="btn pri" data-act="webEntrar">Entrar com Google</button></div>` : '';
+  if (!webConectado()) return `<button class="banner" data-act="webEntrar">${ic('rep')}<span>Conecte de novo ao Google para sincronizar com o celular (a conexão vale por 1 hora). <b>Conectar</b></span></button>`;
+  return '';
+}
+function rodapeNav() {
+  const r = document.querySelector('#nav .nav-fim'); if (!r) return;
+  const f = estadoSync.fase, ativa = temSenha();
+  const txt = !ativa ? 'Sincronização desligada' : f === 'sincronizando' ? 'Sincronizando…' : f === 'ok' ? 'Sincronizado' : f === 'reconectar' || (app.web && !webConectado()) ? 'Desconectado' : f === 'erro' ? 'Sem conexão' : 'Sincronização ligada';
+  r.innerHTML = `<div class="nav-sync ${ativa && f === 'ok' ? 'ok' : ''}">${ic('rep')}<div><b>${txt}</b>${ativa ? 'Google Drive · criptografado' : 'Mais › Backup'}</div></div>
+   ${app.web && temPin() ? `<button data-act="webTravar">${ic('alert')}<span>Bloquear (PIN)</span></button>` : ''}
+   ${app.web ? `<button data-act="webSair">${ic('x')}<span>Sair deste computador</span></button>` : ''}`;
+}
+acoes.webEntrar = async () => {
+  try { await entrarComGoogle(); } catch (e) { return aviso(e.message || 'Não foi possível entrar'); }
+  if (!temSenha()) { acoes.syncAtivar(); return; }
+  aviso('Conectado. Sincronizando…'); await sincronizar(); render();
+};
+acoes.webTravar = () => travar();
+acoes.webSair = () => sairDesteComputador();
 window.__agenda = app; // facilita testes e diagnóstico
-app.aposSalvar = agendarSincronizacao;
+app.aposSalvar = () => { agendarSincronizacao(); agendarSync(); };
+app.salvarSemSync = () => salvarDados();
+app.aoReceberSync = () => { sincronizarAlarmes(); if (!sheetAberta()) render(); };
+app.aoMudarSync = () => { rodapeNav(); if (app.st.tab === 'mais' && !sheetAberta()) render(); };
 addEventListener('pagehide', () => sincronizarAlarmes());
 app.erroSalvar = () => aviso('Não foi possível salvar. Exporte um backup.');
 
@@ -71,23 +101,29 @@ $('#main').addEventListener('touchend', e => {
   if (Math.abs(dx) > 70 && Math.abs(dy) < 45 && !e.target.closest('.chips')) telas[app.st.tab].swipe(dx < 0 ? 1 : -1);
 }, { passive: true });
 
+// muda o layout (celular/computador) ao redimensionar a janela
+matchMedia('(min-width:1100px)').addEventListener('change', () => render());
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalacao.evento = e; if (app.st.tab === 'mais') render(); });
 
 // ---------- início ----------
 async function iniciar() {
-  document.querySelector('#nav div').innerHTML = NAV.map(([t, i, n]) => `<button data-act="tab" data-tab="${t}">${ic(i)}<span>${n}</span></button>`).join('');
+  iniciarWeb();
+  document.querySelector('#nav div').innerHTML = `<div class="nav-marca so-desk"><b>E</b>EasyDay</div>`
+    + NAV.map(([t, i, n, c]) => `<button class="${c || ''}" data-act="tab" data-tab="${t}">${ic(i)}<span>${n}</span></button>`).join('')
+    + `<div class="nav-fim so-desk"></div>`;
   $('#fab').innerHTML = ic('plus');
   $('#fab').addEventListener('click', () => { const t = telas[app.st.tab]; if (t && t.fab) t.fab(); else abrirCaptura(); });
   const origem = await carregar();
   document.body.classList.remove('carregando');
   render();
   verificar(); sincronizarAlarmes(); setTimeout(() => { backupAutomatico(); backupDrive(); }, 2000);
+  setTimeout(sincronizar, 1200);
   if (origem === 'v1') aviso('Seus dados foram migrados para a nova versão');
   if (!app.db.cfg.boas) setTimeout(formNome, 300);
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { sincronizarAlarmes(); return; } // garante os alarmes antes de o app ir para o fundo
-    verificar(); sincronizarAlarmes(); backupAutomatico(); backupDrive();
+    if (document.hidden) { sincronizarAlarmes(); sincronizar(); return; } // garante alarmes e envia as alterações antes de o app ir para o fundo
+    verificar(); sincronizarAlarmes(); backupAutomatico(); backupDrive(); sincronizar();
     if (!sheetAberta() && (app.st.tab === 'inicio' || app.st.tab === 'agenda')) render();
   });
   let diaAtual = today();

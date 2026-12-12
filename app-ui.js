@@ -15,7 +15,7 @@ let aberta = false;
 export const sheetAberta = () => aberta;
 export function abrirFolha(html) {
   $('#sheetBody').innerHTML = html;
-  $('#sheetWrap').classList.add('on');
+  $('#sheetWrap').classList.add('on'); document.body.classList.add('folha-on');
   if (!aberta) history.pushState({ folha: 1 }, '');
   aberta = true;
   $('.sheet').scrollTop = 0;
@@ -24,7 +24,7 @@ export function abrirFolha(html) {
 export function fecharFolha(porVoltar) {
   if (!aberta) return;
   aberta = false;
-  $('#sheetWrap').classList.remove('on');
+  $('#sheetWrap').classList.remove('on'); document.body.classList.remove('folha-on');
   if (!porVoltar) history.back();
 }
 addEventListener('popstate', () => { if (aberta) fecharFolha(true); });

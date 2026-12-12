@@ -153,8 +153,11 @@ export function detalheTarefa(id) {
   <form data-form="subtarefa" data-id="${t.id}" class="sub-add"><input class="in" name="titulo" placeholder="Adicionar subtarefa" maxlength="140" autocomplete="off"><button class="btn sm" type="submit" aria-label="Adicionar">${ic('plus')}</button></form></div>
   ${aberta(t) ? `<h2>Adiar / reagendar</h2><div class="chips nowrap">${[['Hoje', t0], ['Amanhã', addDays(t0, 1)], ['Próx. segunda', proximaSegunda(t0)], ['+1 semana', addDays(t.prazo && t.prazo > t0 ? t.prazo : t0, 7)]].map(([n, d]) => `<button class="chip ${t.prazo === d ? 'on' : ''}" data-act="tarefaAdiar" data-id="${t.id}" data-data="${d}">${n}</button>`).join('')}
    <label class="chip">${ic('cal')}Escolher<input type="date" class="oculto" data-adiar="${t.id}" value="${t.prazo || ''}"></label></div>` : ''}
-  <div class="btns"><button class="btn" data-act="tarefaEnviar" data-id="${t.id}">${ic('send')}Enviar resumo</button></div>
-  <div class="btns h"><button class="btn" data-act="tarefaEditar" data-id="${t.id}">Editar</button><button class="btn dan" data-act="tarefaExcluir" data-id="${t.id}">Excluir</button></div>
+  <div class="acoes-ic c3">
+   <button data-act="tarefaEnviar" data-id="${t.id}">${ic('send')}<span>Enviar</span></button>
+   <button data-act="tarefaEditar" data-id="${t.id}">${ic('edit')}<span>Editar</span></button>
+   <button class="dan" data-act="tarefaExcluir" data-id="${t.id}">${ic('trash')}<span>Excluir</span></button>
+  </div>
   ${t.historico && t.historico.length ? `<details class="hist"><summary>${ic('hist')}Histórico de alterações (${t.historico.length})</summary>${t.historico.map(h => `<div class="mini"><span>${esc(h.txt)}</span><span class="sub">${fmtHist(h.em)}</span></div>`).join('')}</details>` : ''}`);
 }
 acoes.tarefa = el => detalheTarefa(el.dataset.id);

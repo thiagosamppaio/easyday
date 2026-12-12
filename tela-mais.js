@@ -4,6 +4,8 @@ import { app, salvar, VERSAO_APP, listarCopias, lerCopia, substituirDados, migra
 import { aberta } from './app-regras.js';
 import { acoes, forms, telas, aoMudar, abrirFolha, fecharFolha, cabecalho, aviso, cabecalhoTela } from './app-ui.js';
 import { permissaoAtual, pedirPermissao, avisar } from './app-notif.js';
+import { conteudoBackup, ehEnvelope, abrirBackupCifrado, estadoSync, syncAtiva, temSenha, ativarSync, desativarSync, sincronizar, transporteNativoDisponivel } from './app-sync.js';
+import { webConectado, temPin, definirPin } from './app-web.js';
 
 export const instalacao = { evento: null };
 
@@ -38,11 +40,15 @@ function render() {
   <h2>Agenda</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Oferecer envio do resumo ao salvar</div><div class="meta">Ao criar compromisso, atividade ou tarefa, pergunta se quer mandar por WhatsApp ou SMS</div></div><label class="tog"><input type="checkbox" data-cfg="ofertarEnvio" ${db.cfg.ofertarEnvio !== false ? 'checked' : ''}><span></span></label></div><button class="item" data-act="cfgObrig">${ic('check')}<div class="grow"><div class="t">Campos obrigatórios</div><div class="meta">${textoObrig(db.cfg.obrig)}</div></div>${ic('r')}</button><div class="item"><div class="grow"><div class="t">Semana começa no domingo</div><div class="meta">Como no Google Agenda. Desligado, começa na segunda</div></div><label class="tog"><input type="checkbox" data-cfg="semanaDomingo" ${db.cfg.semanaDomingo !== false ? 'checked' : ''}><span></span></label></div><div class="item"><div class="grow"><div class="t">Mostrar feriados nacionais</div><div class="meta">Feriados e pontos facultativos nacionais na agenda e na tela inicial</div></div><label class="tog"><input type="checkbox" data-cfg="feriados" ${db.cfg.feriados !== false ? 'checked' : ''}><span></span></label></div></div>
   <p class="note">Feriados estaduais e municipais não entram; se precisar, crie um compromisso.</p>
 
+  ${app.web ? `<h2>Este computador</h2><div class="sec">
+   <button class="item" data-act="webPin">${ic('alert')}<div class="grow"><div class="t">Bloqueio com PIN</div><div class="meta">${temPin() ? 'Ligado · tranca após 5 min sem uso' : 'Desligado · recomendado em computador compartilhado'}</div></div>${ic('r')}</button>
+   <button class="item" data-act="webSair">${ic('x')}<div class="grow"><div class="t">Sair deste computador</div><div class="meta">Apaga a agenda deste navegador (no celular e no Drive tudo continua)</div></div></button></div>` : ''}
   <h2>Privacidade</h2><div class="sec"><div class="item"><div class="grow"><div class="t">Modo discreto</div><div class="meta">Mostra só as iniciais dos pacientes na tela</div></div><label class="tog"><input type="checkbox" data-cfg="discreto" ${db.cfg.discreto ? 'checked' : ''}><span></span></label></div></div>
-  <p class="note">Seus dados ficam neste aparelho. Só vão para a internet os backups que você enviar ao seu e-mail ou ao seu Google Drive. Cada pessoa que instala o app tem a própria agenda. Nas notificações, pacientes aparecem sempre por iniciais.</p>
+  <p class="note">Seus dados ficam neste aparelho. Só vão para a internet os backups que você enviar ao seu e-mail ou ao seu Google Drive e, se ligada, a sincronização entre aparelhos (sempre criptografada com a sua senha). Cada pessoa que instala o app tem a própria agenda. Nas notificações, pacientes aparecem sempre por iniciais.</p>
 
   <h2>Backup e segurança</h2><div class="sec">
    <button class="item" data-act="enviarBackup">${ic('send')}<div class="grow"><div class="t">Enviar backup por e-mail</div><div class="meta">${textoBackup(db.cfg)}</div></div></button>
+   ${itemSync()}
    ${nat ? itemDrive(db.cfg.backup) : ''}
    ${nat ? itemAuto(db.cfg.backup) : ''}
    <button class="item" data-act="exportar">${ic('save')}<div class="grow"><div class="t">Salvar backup no aparelho</div><div class="meta">Gera um arquivo com todos os dados</div></div></button>
@@ -156,6 +162,62 @@ forms.conta = f => {
   Object.assign(app.db.cfg.backup, { email, lembrete: f.lembrete.checked });
   salvar(); fecharFolha(); app.render(); aviso('Salvo');
 };
+// ---------- sincronização entre aparelhos (celular ↔ computador) ----------
+const haQuanto = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dia(s)`; };
+function itemSync() {
+  const web = !!app.web, podeAqui = web || transporteNativoDisponivel();
+  if (!podeAqui) return app.nativo ? `<div class="item">${ic('rep')}<div class="grow"><div class="t">Sincronizar aparelhos</div><div class="meta">Atualize o APK para usar</div></div></div>` : '';
+  if (!web && !driveConectado()) return `<div class="item">${ic('rep')}<div class="grow"><div class="t">Sincronizar aparelhos</div><div class="meta">Conecte o Google Drive (logo abaixo) para ligar</div></div></div>`;
+  if (web && !webConectado()) return `<div class="item">${ic('rep')}<div class="grow"><div class="t">Sincronizar aparelhos</div><div class="meta">${temSenha() ? 'Desconectado do Google (a conexão vale por 1 hora)' : 'Entre com a conta Google conectada no celular'}</div></div><button class="chip on" data-act="webEntrar">${temSenha() ? 'Conectar' : 'Entrar com Google'}</button></div>${temSenha() ? '<button class="item" data-act="syncDesligar"><div class="grow"><div class="t">Desligar a sincronização neste aparelho</div></div></button>' : ''}`;
+  if (!temSenha()) {
+    const pedir = estadoSync.fase === 'senha';
+    return `<div class="item">${ic('rep')}<div class="grow"><div class="t">Sincronizar aparelhos</div><div class="meta">${pedir ? esc(estadoSync.msg) : 'Mesma agenda no celular e no computador, criptografada no seu Drive'}</div></div><button class="chip on" data-act="syncAtivar">${pedir ? 'Digitar senha' : 'Ligar'}</button></div>`;
+  }
+  const f = estadoSync.fase;
+  const meta = f === 'sincronizando' ? 'Sincronizando…' : f === 'ok' || (f === 'desligada' && estadoSync.ultimo) ? `Em dia · ${haQuanto(estadoSync.ultimo)} · criptografado` : esc(estadoSync.msg || 'Ligada');
+  return `<div class="item">${ic('rep')}<div class="grow"><div class="t">Sincronizar aparelhos</div><div class="meta">${meta}</div></div><button class="chip" data-act="syncAgora">Agora</button></div>
+   <button class="item" data-act="syncDesligar"><div class="grow"><div class="t">Desligar a sincronização neste aparelho</div></div></button>`;
+}
+acoes.syncAtivar = () => {
+  const primeira = estadoSync.fase !== 'senha';
+  abrirFolha(cabecalho('Sincronização') + `<form data-form="syncSenha">
+  <p class="note top">A agenda, os pacientes e as evoluções vão para o seu Google Drive <b>criptografados</b> com uma senha sua. Sem ela, ninguém consegue ler os dados, nem mesmo com acesso ao seu Drive.</p>
+  <div class="f"><label class="l">Senha de sincronização</label><input class="in" type="password" name="senha" minlength="8" maxlength="100" autocomplete="new-password" required autofocus></div>
+  <div class="f"><label class="l">Repita a senha</label><input class="in" type="password" name="senha2" minlength="8" maxlength="100" autocomplete="new-password" required></div>
+  <div class="hint">Use a <b>mesma senha</b> em todos os aparelhos (celular e computador). Mínimo de 8 caracteres.</div>
+  <div class="banner">${ic('alert')}<span>Guarde esta senha. Se esquecê-la, os dados de cada aparelho continuam lá, mas a cópia do Drive não pode ser aberta e precisa ser refeita.</span></div>
+  <div class="btns"><button class="btn pri" type="submit">${primeira ? 'Ligar a sincronização' : 'Confirmar'}</button></div></form>`);
+};
+forms.syncSenha = async f => {
+  const s1 = f.senha.value, s2 = f.senha2.value;
+  if (s1.length < 8) return aviso('A senha precisa ter pelo menos 8 caracteres');
+  if (s1 !== s2) return aviso('As duas senhas não são iguais');
+  const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Sincronizando…';
+  const r = await ativarSync(s1);
+  b.disabled = false; b.textContent = 'Tentar de novo';
+  if (!r.ok) return aviso(r.msg);
+  fecharFolha(); app.render(); aviso(r.msg);
+  if (app.web && !temPin()) setTimeout(() => { if (confirm('Quer proteger a agenda deste computador com um PIN? (recomendado)')) acoes.webPin(); }, 900);
+};
+acoes.webPin = () => {
+  abrirFolha(cabecalho('Bloqueio com PIN') + `<form data-form="webPin"><p class="note top">O EasyDay deste computador tranca sozinho depois de 5 minutos sem uso e ao abrir. Para destrancar, digite o PIN.</p>
+  <div class="f g2"><div><label class="l">Novo PIN</label><input class="in" name="p1" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password" required autofocus></div><div><label class="l">Repita</label><input class="in" name="p2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required></div></div>
+  <div class="hint">De 4 a 8 números.</div>
+  <div class="btns"><button class="btn pri" type="submit">${temPin() ? 'Trocar PIN' : 'Ligar bloqueio'}</button></div>
+  ${temPin() ? '<div class="btns"><button class="btn" type="button" data-act="webPinTirar">Desligar o bloqueio</button></div>' : ''}</form>`);
+};
+forms.webPin = async f => {
+  if (!/^\d{4,8}$/.test(f.p1.value)) return aviso('Use de 4 a 8 números');
+  if (f.p1.value !== f.p2.value) return aviso('Os dois PINs não são iguais');
+  await definirPin(f.p1.value); fecharFolha(); app.render(); aviso('Bloqueio com PIN ligado');
+};
+acoes.webPinTirar = async () => { await definirPin(''); fecharFolha(); app.render(); aviso('Bloqueio desligado'); };
+acoes.syncAgora = async () => { aviso('Sincronizando…'); const ok = await sincronizar(); aviso(ok ? 'Tudo em dia' : (estadoSync.msg || 'Não foi possível agora')); if (app.st.tab === 'mais') app.render(); };
+acoes.syncDesligar = () => {
+  if (!confirm('Desligar a sincronização neste aparelho? Os dados daqui continuam, mas deixam de ir e vir do Drive.')) return;
+  desativarSync(); app.render(); aviso('Sincronização desligada neste aparelho');
+};
+
 // ---------- backup automático no Google Drive (APK) ----------
 const temDrive = () => !!(app.nativo && typeof app.nativo.conectarDrive === 'function');
 const driveConectado = () => { try { return temDrive() && app.nativo.driveConectado(); } catch (e) { return false; } };
@@ -168,11 +230,11 @@ function itemDrive(b) {
    <button class="item" data-act="desconectarDrive"><div class="grow"><div class="t">Desconectar o Google Drive</div></div></button>`;
 }
 /** Ao abrir o app: se está conectado e passaram 7 dias, envia o backup ao Drive em segundo plano. */
-export function backupDrive(forcar) {
+export async function backupDrive(forcar) {
   const b = app.db.cfg.backup; if (!b || enviandoDrive || !driveConectado()) return;
   if (!forcar && b.driveUltimo && Date.now() - b.driveUltimo < 7 * 864e5) return;
   enviandoDrive = true;
-  try { app.nativo.enviarDrive('easyday-backup-' + today() + '.json', JSON.stringify(app.db)); } catch (e) { enviandoDrive = false; }
+  try { app.nativo.enviarDrive('easyday-backup-' + today() + '.json', await conteudoBackup()); } catch (e) { enviandoDrive = false; }
   window.forcarAvisoDrive = !!forcar;
 }
 window.aoEnviarDrive = (ok, msg) => {
@@ -209,11 +271,11 @@ function itemAuto(b) {
    ${b.auto && pasta ? `<button class="item" data-act="trocarPasta"><div class="grow"><div class="t">Trocar pasta</div></div>${ic('r')}</button>` : ''}`;
 }
 /** Chamado ao abrir o app: se passaram 7 dias, grava a cópia na pasta escolhida. */
-export function backupAutomatico(forcar) {
+export async function backupAutomatico(forcar) {
   const b = app.db.cfg.backup; if (!b || !b.auto || !temPonteAuto()) return;
   if (!forcar && b.autoUltimo && Date.now() - b.autoUltimo < 7 * 864e5) return;
   let ok = false;
-  try { ok = app.nativo.salvarNaPasta('easyday-auto-' + today() + '.json', JSON.stringify(app.db)); } catch (e) { ok = false; }
+  try { ok = app.nativo.salvarNaPasta('easyday-auto-' + today() + '.json', await conteudoBackup()); } catch (e) { ok = false; }
   if (ok) { b.autoUltimo = Date.now(); salvar(); if (forcar) aviso('Backup salvo na pasta'); }
   else if (forcar) aviso('Não foi possível salvar na pasta. Escolha outra.');
 }
@@ -235,7 +297,7 @@ acoes.enviarBackup = async () => {
   const assunto = 'Backup EasyDay ' + today().split('-').reverse().join('/');
   const texto = 'Backup da agenda EasyDay em anexo. Para restaurar: baixe o arquivo e, no app, use Mais › Restaurar de arquivo.';
   marcarBackup();
-  const json = JSON.stringify(app.db);
+  const json = await conteudoBackup();
   if (app.nativo) {
     try {
       if (typeof app.nativo.enviarArquivo === 'function') app.nativo.enviarArquivo(nome, json, b.email, assunto, texto);
@@ -257,9 +319,9 @@ acoes.enviarBackup = async () => {
 forms.nome = f => { app.db.nome = f.nome.value.trim(); app.db.cfg.boas = true; salvar(); fecharFolha(); app.render(); };
 
 // ---------- backup ----------
-acoes.exportar = (silencioso) => {
+acoes.exportar = async (silencioso) => {
   marcarBackup();
-  const nome = 'easyday-backup-' + today() + '.json', json = JSON.stringify(app.db);
+  const nome = 'easyday-backup-' + today() + '.json', json = await conteudoBackup();
   if (app.nativo) { try { app.nativo.salvarArquivo(nome, json); } catch (e) { aviso('Não foi possível exportar'); } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = nome;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); if (silencioso !== true) aviso('Backup gerado');
@@ -268,6 +330,7 @@ acoes.importar = () => $('#arquivoImport').click();
 export async function importarArquivo(file) {
   const txt = await file.text();
   let d; try { d = JSON.parse(txt); } catch (e) { d = null; }
+  if (ehEnvelope(d)) { d = await abrirBackupCifrado(d); if (!d) return; }
   if (!d || !d.v || !Array.isArray(d.eventos)) { alert('Este arquivo não é um backup válido do EasyDay.'); return; }
   const m = migrar(d);
   if (!confirm(`Restaurar backup com ${m.eventos.length} itens de agenda, ${m.tarefas.length} tarefas, ${m.pacientes.length} pacientes e ${m.servicos.length} serviços?\n\nOs dados atuais serão substituídos (uma cópia deles fica guardada em Cópias automáticas).`)) return;

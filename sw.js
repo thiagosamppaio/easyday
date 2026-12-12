@@ -1,7 +1,7 @@
 // Service worker: funciona offline e busca a versão nova sempre que houver internet.
-const V = 'easyday-v2-4-4';
+const V = 'easyday-v2-7';
 const ARQUIVOS = ['./', './index.html', './app.css', './app-main.js', './app-util.js', './app-dados.js', './app-regras.js', './app-ui.js', './app-notif.js',
-  './tela-inicio.js', './tela-agenda.js', './tela-tarefas.js', './tela-pacientes.js', './tela-servicos.js', './tela-mais.js', './tela-busca.js',
+  './tela-inicio.js', './tela-agenda.js', './tela-tarefas.js', './tela-pacientes.js', './tela-servicos.js', './tela-mais.js', './tela-busca.js', './app-sync.js', './app-web.js',
   './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(ARQUIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

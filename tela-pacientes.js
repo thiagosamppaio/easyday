@@ -1,6 +1,7 @@
 // Pacientes: lista, cadastro, frequência e histórico de sessões (mantido da versão 1).
 import { esc, ic, uid, today, addDays, fmtShort, iniciais, norm, STL, COM_PAC } from './app-util.js';
-import { app, salvar, servico, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
+import { ocorrenciasDoDia } from './app-regras.js';
+import { app, salvar, servico, tocar, marcarDesfazer, registrarExclusao, evolucoesDoPaciente, gravarEvolucao } from './app-dados.js';
 import { ocorrenciasDe, passaFiltro } from './app-regras.js';
 import { acoes, forms, telas, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela } from './app-ui.js';
 
@@ -76,19 +77,67 @@ export function detalhePaciente(id) {
   <h2>Frequência</h2><div class="stats"><div><b class="ok">${s.r}</b><span>Realizadas</span></div><div><b class="no">${s.f}</b><span>Faltas</span></div><div><b>${total ? Math.round(s.r / total * 100) + '%' : '–'}</b><span>Presença</span></div></div>
   ${s.dz ? `<p class="note">${s.dz} sessão(ões) desmarcada(s).</p>` : ''}
   <h2>Próximas sessões</h2><div class="card pad">${s.prox.length ? s.prox.slice(0, 4).map(x => `<button class="mini" data-act="ocorrencia" data-id="${x.ev.id}" data-orig="${x.orig}"><span>${fmtShort(x.data)}${x.movida ? ' (remarcada)' : ''}</span><span>${x.ini}</span></button>`).join('') : '<div class="mini"><span class="sub">Nenhuma agendada</span></div>'}</div>
+  <h2>Evoluções ${evolucoesDoPaciente(p.id).length ? `<span class="cnt">${evolucoesDoPaciente(p.id).length}</span>` : ''}</h2>
+  <div class="btns"><button class="btn" data-act="evolucaoNova" data-pac="${p.id}">${ic('plus')}Nova evolução</button></div>
+  ${linhaEvolucoes(p.id)}
   ${s.hist.length ? `<h2>Histórico</h2><div class="card pad">${s.hist.slice(0, 12).map(x => `<div class="mini"><span>${fmtShort(x.data)} ${x.data.slice(0, 4) !== today().slice(0, 4) ? x.data.slice(0, 4) : ''}</span><span class="st st-${x.s}">${STL[x.s]}</span></div>`).join('')}</div>` : ''}
   <div class="btns"><button class="btn pri" data-act="pacienteAgendar" data-id="${p.id}">${ic('plus')}Agendar sessão</button><button class="btn" data-act="pacienteEditar" data-id="${p.id}">Editar dados</button></div>`);
 }
 acoes.paciente = el => detalhePaciente(el.dataset.id);
+
+// ---------- evoluções (linha do tempo na ficha) ----------
+const fmtDataEvo = (d, h) => `${fmtShort(d)}${d.slice(0, 4) !== today().slice(0, 4) ? ' ' + d.slice(0, 4) : ''}${h ? ' · ' + h : ''}`;
+function statusDaSessao(e) {
+  if (!e.ev) return '';
+  const ev = app.db.eventos.find(x => x.id === e.ev), o = ev && ev.occ && ev.occ[e.orig];
+  return o && o.status ? `<span class="st st-${o.status}">${STL[o.status]}</span>` : '';
+}
+function linhaEvolucoes(pac) {
+  const l = evolucoesDoPaciente(pac);
+  if (!l.length) return '<p class="note">Nenhuma evolução registrada. Escreva no detalhe de cada atendimento ou toque em <b>Nova evolução</b>.</p>';
+  return `<div class="evos">${l.map(e => `<button class="evo" data-act="evolucaoEditar" data-id="${e.id}"><small>${fmtDataEvo(e.data, e.hora)}${statusDaSessao(e)}${e.ev ? '' : ' <span class="tag-avulsa">avulsa</span>'}</small><span class="pre">${esc(e.texto)}</span></button>`).join('')}</div>`;
+}
+function formEvolucao(e) {
+  abrirFolha(cabecalho(e.id ? 'Evolução' : 'Nova evolução') + `<form data-form="evolucao" data-id="${e.id || ''}" data-pac="${e.pac}" data-ev="${e.ev || ''}" data-orig="${e.orig || ''}" data-data="${e.data || ''}" data-hora="${e.hora || ''}">
+  <div class="f g2"><div><label class="l">Data</label><input class="in" type="date" name="data" value="${e.data || today()}" required ${e.ev ? 'disabled' : ''}></div><div><label class="l">Hora</label><input class="in" type="time" name="hora" value="${e.hora || ''}" ${e.ev ? 'disabled' : ''}></div></div>
+  ${e.ev ? '<p class="hint">Ligada ao atendimento deste dia.</p>' : ''}
+  <div class="f"><label class="l">Evolução</label><textarea class="in" name="texto" rows="10" maxlength="20000" placeholder="Registre a evolução…" autofocus>${esc(e.texto || '')}</textarea></div>
+  <div class="btns"><button class="btn pri" type="submit">Salvar</button></div>
+  ${e.id ? `<div class="btns"><button class="btn dan" type="button" data-act="evolucaoExcluir" data-id="${e.id}">Excluir evolução</button></div>` : ''}</form>`);
+}
+acoes.evolucaoNova = el => {
+  const pac = el.dataset.pac, t0 = today();
+  // se houver sessão deste paciente hoje, a evolução já fica ligada a ela
+  const o = ocorrenciasDoDia(t0, false).find(x => COM_PAC(x.ev.tipo) && x.ev.pac === pac && !x.skip);
+  if (o) { const ja = app.db.evolucoes.find(x => x.ev === o.ev.id && x.orig === o.orig); formEvolucao(ja || { pac, ev: o.ev.id, orig: o.orig, data: o.data, hora: o.ini }); return; }
+  formEvolucao({ pac, data: t0, hora: '' });
+};
+acoes.evolucaoEditar = el => { const e = app.db.evolucoes.find(x => x.id === el.dataset.id); if (e) formEvolucao(Object.assign({}, e)); };
+forms.evolucao = f => {
+  const id = f.dataset.id, pac = f.dataset.pac, texto = f.texto.value.trim();
+  if (!texto) return aviso('Escreva a evolução');
+  const ligada = !!f.dataset.ev;
+  if (!ligada && !f.data.value) return aviso('Informe a data');
+  gravarEvolucao({ id: id || undefined, pac, texto, ev: f.dataset.ev, orig: f.dataset.orig,
+    data: ligada ? f.dataset.data : f.data.value, hora: ligada ? f.dataset.hora : f.hora.value });
+  salvar(); fecharFolha(); setTimeout(() => detalhePaciente(pac), 300); aviso('Evolução salva');
+};
+acoes.evolucaoExcluir = el => {
+  const e = app.db.evolucoes.find(x => x.id === el.dataset.id); if (!e) return;
+  if (!confirm('Excluir esta evolução? Não dá para desfazer depois de sair do app.')) return;
+  marcarDesfazer(); gravarEvolucao({ id: e.id, texto: '' }); salvar(); fecharFolha(); setTimeout(() => detalhePaciente(e.pac), 300); aviso('Evolução excluída', true);
+};
 acoes.pacienteEditar = el => formPaciente(Object.assign({}, app.db.pacientes.find(x => x.id === el.dataset.id)));
 acoes.pacienteAgendar = el => { const p = app.db.pacientes.find(x => x.id === el.dataset.id); acoes.formEventoPre({ tipo: 'atendimento', pac: p.id, servico: p.servico, data: app.st.dia >= today() ? app.st.dia : today(), rep: 'sem' }); };
 acoes.pacienteNovo = () => formPaciente({});
 acoes.pacienteExcluir = el => {
-  if (!confirm('Excluir o paciente e todos os atendimentos dele? Para manter o histórico, prefira desativá-lo.')) return;
+  if (!confirm('Excluir o paciente, todos os atendimentos e as evoluções dele? Para manter o histórico, prefira desativá-lo.')) return;
   const id = el.dataset.id; marcarDesfazer();
   app.db.pacientes = app.db.pacientes.filter(x => x.id !== id);
   app.db.eventos.filter(x => COM_PAC(x.tipo) && x.pac === id).forEach(x => registrarExclusao('evento', x.id));
   app.db.eventos = app.db.eventos.filter(x => !(COM_PAC(x.tipo) && x.pac === id));
+  app.db.evolucoes.filter(x => x.pac === id).forEach(x => registrarExclusao('evolucao', x.id));
+  app.db.evolucoes = app.db.evolucoes.filter(x => x.pac !== id);
   registrarExclusao('paciente', id);
   salvar(); fecharFolha(); app.render(); aviso('Paciente excluído', true);
 };

@@ -1,6 +1,6 @@
 // Agenda: visões dia / semana / mês, cadastro, detalhe, remarcação, conflitos e exclusão.
 import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRel, fmtDM, inicioSemanaTela, inicioMes, fimMes, addMeses, addMin, pad, DOW, MES, MES_LONGO, REP, LEMB, REP_LEMB, campoRepLemb, TIPO, STL, STL_GERAL, rotuloStatus, rotuloCampo, COM_PAC, norm, iniciais, feriado, textoFeriado } from './app-util.js';
-import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao } from './app-dados.js';
+import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao, evolucaoDaSessao, gravarEvolucao } from './app-dados.js';
 import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada } from './app-regras.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico, abrirEnvio } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
@@ -60,7 +60,33 @@ function vDia() {
   ${atrasadas ? `<button class="banner" data-act="irTarefasAtrasadas">${ic('alert')}<span>Você tem <b>${atrasadas}</b> tarefa${atrasadas > 1 ? 's' : ''} atrasada${atrasadas > 1 ? 's' : ''}</span></button>` : ''}
   ${l.vazio ? faixaFeriado(d) + vazio(l.fer ? 'Sem compromissos' : 'Dia livre', 'Toque no + para marcar um compromisso, atendimento ou tarefa.') : l.html + `<div class="btns"><button class="btn" data-act="enviarDia" data-day="${d}">${ic('send')}Enviar agenda do dia</button></div>`}`;
 }
+const telaLarga = () => matchMedia('(min-width:1100px)').matches;
+/** Semana em grade de horários (computador): 7 colunas, compromissos posicionados pelo horário. */
+function vSemanaGrade() {
+  const w0 = iniSem(st().dia), t0 = today(), dias = [...Array(7)].map((_, i) => addDays(w0, i));
+  const ocs = ocorrencias(w0, addDays(w0, 6)).filter(o => !o.skip), conf = chavesEmConflito(ocs);
+  const mins = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+  let h0 = 7, h1 = 19;
+  for (const o of ocs) { h0 = Math.min(h0, Math.floor(mins(o.ini) / 60)); h1 = Math.max(h1, Math.ceil(mins(o.fim || addMin(o.ini, 60)) / 60)); }
+  const PX = 52, alt = (h1 - h0) * PX;
+  const cab = dias.map(d => { const p = parse(d), f = fer(d), nt = app.db.tarefas.filter(t => aberta(t) && t.prazo === d && passaFiltro(t)).length;
+    return `<button class="sg-dia ${d === t0 ? 'hoje' : ''} ${f && !f.facultativo ? 'fer' : ''}" data-act="agAbrirDia" data-day="${d}"><small>${DOW[p.getDay()]}</small><b>${p.getDate()}</b>${f ? `<i class="sg-fer" title="${esc(f.nome)}">${esc(f.facultativo ? 'facultativo' : 'feriado')}</i>` : ''}${nt ? `<i class="sg-t">${nt} tarefa${nt > 1 ? 's' : ''}</i>` : ''}</button>`; }).join('');
+  const cols = dias.map(d => {
+    const os = ocs.filter(o => o.data === d).sort((a, b) => a.ini.localeCompare(b.ini));
+    // compromissos que se sobrepõem ficam lado a lado
+    const fins = []; const pos = os.map(o => { const a = mins(o.ini), b = Math.max(a + 20, mins(o.fim || addMin(o.ini, 60))); let k = fins.findIndex(f => f <= a); if (k < 0) { k = fins.length; fins.push(b); } else fins[k] = b; return { o, a, b, k }; });
+    const nk = Math.max(1, fins.length);
+    const evs = pos.map(({ o, a, b, k }) => { const c = corServico(o.ev.servico), top = (a - h0 * 60) / 60 * PX, hh = Math.max(20, (b - a) / 60 * PX - 2);
+      return `<button class="sg-ev ${o.status === 'realizado' ? 'feito' : ''} ${o.status === 'desmarcou' || o.status === 'faltou' || o.status === 'naofeito' ? 'off' : ''} ${conf.has(o.chave) ? 'conf' : ''}" style="--c:${c};top:${top}px;height:${hh}px;left:calc(${k * 100 / nk}% + 3px);width:calc(${100 / nk}% - 6px)" data-act="ocorrencia" data-id="${o.ev.id}" data-orig="${o.orig}"><b>${esc(evTitulo(o.ev))}</b><span>${o.ini}${o.fim ? '–' + o.fim : ''}</span></button>`; }).join('');
+    const agora = d === t0 ? (() => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return m >= h0 * 60 && m <= h1 * 60 ? `<i class="sg-agora" style="top:${(m - h0 * 60) / 60 * PX}px"></i>` : ''; })() : '';
+    return `<div class="sg-col ${d === t0 ? 'hoje' : ''}" data-day="${d}">${evs}${agora}</div>`;
+  }).join('');
+  const horas = [...Array(h1 - h0 + 1)].map((_, i) => `<span style="top:${i * PX}px">${pad(h0 + i)}:00</span>`).join('');
+  const linhas = [...Array(h1 - h0)].map((_, i) => `<i style="top:${i * PX}px"></i>`).join('');
+  return `<div class="sg card"><div class="sg-cab"><span></span>${cab}</div><div class="sg-corpo" style="height:${alt}px"><div class="sg-horas">${horas}</div><div class="sg-linhas">${linhas}</div>${cols}</div></div>`;
+}
 function vSemana() {
+  if (telaLarga()) return vSemanaGrade();
   const w0 = iniSem(st().dia), t0 = today();
   let h = '';
   for (let i = 0; i < 7; i++) {
@@ -79,7 +105,8 @@ function vMes() {
     if (i === 35 && day > m1) break;
     const os = ocs.filter(o => o.data === day), cs = [...new Set(os.map(o => corServico(o.ev.servico)))].slice(0, 3);
     cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
-    <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}</button>`;
+    <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}
+    <span class="mc-l">${os.filter(o => !o.skip).sort((a, b) => a.ini.localeCompare(b.ini)).slice(0, 3).map(o => `<em style="--c:${corServico(o.ev.servico)}">${o.ini} ${esc(evTitulo(o.ev))}</em>`).join('')}${os.length > 3 ? `<em class="mais">+${os.length - 3}</em>` : ''}</span></button>`;
   }
   const l = listaDia(d);
   return `<div class="mes card"><div class="mh">${(domingoPrimeiro() ? ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] : ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']).map(x => `<span>${x}</span>`).join('')}</div><div class="mg">${cel}</div></div>
@@ -300,7 +327,7 @@ export function detalheOcorrencia(evId, orig) {
   const conf = conflitosDe({ data: o.data, ini: o.ini, fim: o.fim, rep: 'nao' }, ev.id);
   abrirFolha(cabecalho(esc(TIPO[ev.tipo])) + `
   <div class="card det" style="--c:${s ? s.cor : 'var(--line)'}">
-  <div class="det-t">${esc(evTitulo(ev))}</div>
+  ${p ? `<button class="det-t det-link" data-act="paciente" data-id="${p.id}">${esc(evTitulo(ev))}<span>Ver paciente ›</span></button>` : `<div class="det-t">${esc(evTitulo(ev))}</div>`}
   <div class="dl">
   <div>${ic('cal')}<span class="cap">${fmtLong(o.data)}</span></div>
   <div>${ic('clock')}<span>${o.ini}${o.fim ? ' – ' + o.fim : ''}</span></div>
@@ -315,15 +342,39 @@ export function detalheOcorrencia(evId, orig) {
   </div></div>
   ${conf.length ? `<div class="banner">${ic('alert')}<span>Conflita com <b>${esc(evTitulo(conf[0].ev, false))}</b> (${conf[0].ini}${conf[0].fim ? '–' + conf[0].fim : ''})${conf.length > 1 ? ` e mais ${conf.length - 1}` : ''}.</span></div>` : ''}
   ${COM_PAC(ev.tipo) ? `<h2>Presença nesta sessão</h2><div class="stset">${Object.entries(STL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
-  ${p ? `<div class="btns"><button class="btn" data-act="paciente" data-id="${p.id}">${ic('user')}Ver paciente</button></div>` : ''}`
+  ${campoEvolucao(ev, o)}`
   : `<h2>Situação</h2><div class="stset s2">${Object.entries(STL_GERAL).map(([k, v]) => `<button class="${k} ${o.status === k ? 'on' : ''}" data-act="evStatus" data-id="${ev.id}" data-orig="${o.orig}" data-st="${k}">${v}</button>`).join('')}</div>
   <p class="note">Ao marcar, os alertas deste ${ev.tipo === 'atividade' ? 'item' : 'compromisso'} param. Toque de novo para desmarcar.</p>`}
   <div class="btns h"><button class="btn" data-act="evRemarcar" data-id="${ev.id}" data-orig="${o.orig}">${ic('move')}Remarcar</button><button class="btn" data-act="evRetorno" data-id="${ev.id}" data-orig="${o.orig}">${ic('plus')}Retorno</button></div>
-  <div class="btns h"><button class="btn" data-act="evEnviar" data-id="${ev.id}" data-orig="${o.orig}">${ic('send')}${COM_PAC(ev.tipo) ? 'Mensagem ao paciente' : 'Enviar resumo'}</button><button class="btn" data-act="evEditar" data-id="${ev.id}">Editar</button></div>
   ${o.movida ? `<div class="btns"><button class="btn" data-act="evDesmover" data-id="${ev.id}" data-orig="${o.orig}">Desfazer remarcação</button></div>` : ''}
-  <div class="btns h"><a class="btn" href="${linkGoogle(o)}" target="_blank" rel="noopener">${ic('ext')}Google Agenda</a><button class="btn dan" data-act="evExcluir" data-id="${ev.id}" data-orig="${o.orig}">Excluir</button></div>`);
+  <div class="acoes-ic">
+   <button data-act="evEnviar" data-id="${ev.id}" data-orig="${o.orig}">${ic('send')}<span>${COM_PAC(ev.tipo) ? 'Mensagem' : 'Enviar'}</span></button>
+   <button data-act="evEditar" data-id="${ev.id}">${ic('edit')}<span>Editar</span></button>
+   <a href="${linkGoogle(o)}" target="_blank" rel="noopener">${ic('ext')}<span>Google</span></a>
+   <button class="dan" data-act="evExcluir" data-id="${ev.id}" data-orig="${o.orig}">${ic('trash')}<span>Excluir</span></button>
+  </div>`);
 }
 acoes.ocorrencia = el => detalheOcorrencia(el.dataset.id, el.dataset.orig);
+
+// ---------- evolução da sessão (salva sozinha enquanto digita) ----------
+const quandoSalvo = ms => 'Salvo às ' + new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function campoEvolucao(ev, o) {
+  const e = evolucaoDaSessao(ev.id, o.orig);
+  return `<h2>Evolução desta sessão</h2><textarea class="in evo-txt" rows="5" maxlength="20000" data-evo="${ev.id}" data-orig="${o.orig}" data-data="${o.data}" data-hora="${o.ini}" placeholder="Registre a evolução da sessão…">${e ? esc(e.texto) : ''}</textarea>
+  <div class="hint evo-st">${e ? quandoSalvo(e.atualizadoEm) + ' · fica no histórico do paciente' : 'Salva sozinha enquanto você escreve e fica no histórico do paciente.'}</div>`;
+}
+let evoTimer = null;
+aoDigitar.push(el => {
+  if (!el.dataset || !el.dataset.evo) return;
+  clearTimeout(evoTimer);
+  const st = el.parentNode.querySelector('.evo-st'); if (st) st.textContent = 'Salvando…';
+  evoTimer = setTimeout(() => {
+    const ev = app.db.eventos.find(x => x.id === el.dataset.evo); if (!ev) return;
+    const e = gravarEvolucao({ pac: ev.pac, ev: ev.id, orig: el.dataset.orig, data: el.dataset.data, hora: el.dataset.hora, texto: el.value });
+    salvar();
+    if (st) st.textContent = e ? quandoSalvo(e.atualizadoEm) + ' · fica no histórico do paciente' : 'Evolução vazia (não salva).';
+  }, 700);
+});
 acoes.abrirOcorrencia = (id, orig) => detalheOcorrencia(id, orig);
 
 function linkGoogle(o) {

@@ -308,3 +308,109 @@ details.dicas div{margin-top:6px;line-height:1.5}
 .wday-h .fer{color:var(--danger);font-size:.75rem;margin-left:6px;font-weight:500}
 
 .obr{color:var(--danger);font-weight:700}
+
+/* detalhe: nome do paciente leva à ficha; ações secundárias em barra de ícones */
+.det-link{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;background:none;border:0;padding:0;color:var(--ink);font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer}
+.det-link span{font-size:.82rem;font-weight:500;color:var(--acc)}
+.acoes-ic{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.acoes-ic>*{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 2px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:.78rem;text-decoration:none;cursor:pointer}
+.acoes-ic>*:active{background:var(--soft)}
+.acoes-ic svg{width:22px;height:22px;color:var(--acc)}
+.acoes-ic .dan,.acoes-ic .dan svg{color:var(--danger)}
+.acoes-ic.c3{grid-template-columns:repeat(3,1fr)}
+
+/* evoluções de prontuário */
+.evos{display:grid;gap:8px}
+.evo{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;padding:10px 12px;color:var(--ink)}
+.evo small{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mute);font-size:.78rem;margin-bottom:4px}
+.evo .pre{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font-size:.92rem;line-height:1.45}
+.tag-avulsa{font-size:.7rem;border:1px solid var(--line);border-radius:99px;padding:0 6px}
+textarea.evo-txt{min-height:120px;line-height:1.45}
+
+/* ===== computador (EasyDay Web) ===== */
+.so-desk{display:none!important}
+.mc-l{display:none}
+.web-boas{display:flex;align-items:center;gap:14px;padding:16px 18px;margin-bottom:14px;border-left:4px solid var(--acc)}
+.web-boas>svg{color:var(--acc);width:26px;height:26px}
+.web-boas b{display:block;font-size:1rem}
+.web-boas span{color:var(--mute);font-size:.88rem}
+.web-boas .grow{flex:1;min-width:0}
+.web-boas .btn{width:auto;flex:none;padding:10px 18px;white-space:nowrap}
+@media(max-width:700px){.web-boas{flex-wrap:wrap}.web-boas .btn{width:100%}}
+@media(min-width:900px){
+ .so-desk{display:flex!important}
+ .nav-marca{flex-direction:row!important;align-items:center;gap:10px;font-weight:700;font-size:1.1rem;padding:0 10px 16px}
+ .nav-marca b{width:32px;height:32px;border-radius:10px;background:var(--acc);color:var(--on);display:grid!important;place-items:center;font-size:1rem}
+ #nav>div{height:100%}
+ .nav-fim{margin-top:auto;flex-direction:column;gap:2px!important;border-top:1px solid var(--line);padding-top:10px}
+ .nav-sync{display:flex!important;flex-direction:row!important;gap:8px;font-size:.76rem;color:var(--mute);padding:4px 12px 8px;align-items:flex-start}
+ .nav-sync div{display:block!important}
+ .nav-sync b{display:block;color:var(--ink);font-size:.82rem}
+ .nav-sync.ok svg{color:var(--ok)}
+ .nav-fim button{font-size:.84rem!important;padding:8px 14px!important;color:var(--mute)}
+}
+@media(min-width:1100px){
+ body{padding-left:240px}
+ #nav{width:240px;padding:18px 12px}
+ .nav-marca{padding-bottom:64px}
+ #fab{left:24px;top:66px;right:auto;bottom:auto;width:192px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;box-shadow:none}
+ #fab svg{width:20px;height:20px}
+ #fab::after{content:"Novo"}
+ main{max-width:1040px}
+ body[data-tab=agenda] main{max-width:none;padding-right:28px}
+ /* detalhes em painel à direita, sem esconder a tela */
+ #sheetWrap{left:auto;width:440px}
+ #sheetWrap .backdrop{display:none}
+ .sheet,#sheetWrap.on .sheet{top:0;bottom:0;right:0;left:auto;width:440px;max-width:none;max-height:none;height:100%;margin:0;border-radius:0;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.06);opacity:1;padding:18px 22px 28px}
+ .sheet{transform:translateX(100%)}
+ #sheetWrap.on .sheet{transform:none}
+ body.folha-on{padding-right:440px}
+ #toast{left:calc(50% + 120px)}
+ /* mês com os compromissos escritos */
+ .mc{min-height:104px;align-items:stretch;padding:6px}
+ .mc b{align-self:flex-start}
+ .mc .dots,.mc small{display:none}
+ .mc-l{display:flex;flex-direction:column;gap:2px;width:100%}
+ .mc-l em{font-style:normal;font-size:.72rem;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);padding-left:4px;color:var(--ink)}
+ .mc-l em.mais{border:0;color:var(--mute)}
+}
+/* semana em grade de horários */
+.sg{padding:0;overflow:hidden;margin-top:12px}
+.sg-cab{display:grid;grid-template-columns:56px repeat(7,1fr);border-bottom:1px solid var(--line)}
+.sg-dia{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px}
+.sg-dia small{font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.sg-dia b{font-size:1.2rem;font-weight:600;width:34px;height:34px;display:grid;place-items:center;border-radius:50%}
+.sg-dia.hoje b{background:var(--acc);color:var(--on)}
+.sg-dia.fer b{color:var(--danger)}
+.sg-dia.hoje.fer b{color:var(--on)}
+.sg-dia i{font-style:normal;font-size:.68rem;color:var(--mute)}
+.sg-dia .sg-fer{color:var(--danger)}
+.sg-dia .sg-t{color:var(--warn)}
+.sg-corpo{position:relative;display:grid;grid-template-columns:56px repeat(7,1fr);margin:12px 0}
+.sg-horas{position:relative}
+.sg-horas span{position:absolute;right:8px;font-size:.72rem;color:var(--mute);transform:translateY(-50%)}
+.sg-linhas{position:absolute;left:56px;right:0;top:0;bottom:0;pointer-events:none}
+.sg-linhas i{position:absolute;left:0;right:0;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent)}
+.sg-col{position:relative;border-left:1px solid var(--line)}
+.sg-col.hoje{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.sg-ev{position:absolute;border-radius:8px;padding:3px 7px 3px 9px;overflow:hidden;font-size:.76rem;line-height:1.25;background:color-mix(in srgb,var(--c) 15%,var(--card));border-left:3px solid var(--c);text-align:left;color:var(--ink);z-index:1}
+.sg-ev:hover{background:color-mix(in srgb,var(--c) 26%,var(--card))}
+.sg-ev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg-ev span{color:var(--mute);font-size:.7rem}
+.sg-ev.feito{opacity:.62}
+.sg-ev.feito b::after{content:" ✓";color:var(--ok)}
+.sg-ev.off{opacity:.45;text-decoration:line-through}
+.sg-ev.conf{box-shadow:0 0 0 1.5px var(--danger)}
+.sg-agora{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:2}
+.sg-agora::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--danger)}
+/* bloqueio com PIN */
+body.travado main,body.travado #nav,body.travado #fab,body.travado #sheetWrap{filter:blur(14px);pointer-events:none}
+#trava{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.trava-box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 24px;width:min(340px,92vw);display:grid;gap:12px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.15)}
+.trava-marca{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700;font-size:1.15rem}
+.trava-marca b{width:32px;height:32px;border-radius:10px;background:var(--acc);color:var(--on);display:grid;place-items:center}
+.trava-box p{margin:0;color:var(--mute)}
+.trava-box input,.trava-box .btn{width:100%;min-width:0}
+.trava-box input{font-size:1.6rem;letter-spacing:.4em;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+.trava-erro{color:var(--danger);font-size:.85rem;min-height:1.1em}
+.trava-sair{font-size:.8rem;justify-self:center}
