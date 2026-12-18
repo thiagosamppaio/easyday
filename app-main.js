@@ -10,6 +10,8 @@ import './tela-pacientes.js';
 import './tela-servicos.js';
 import './tela-busca.js';
 import './tela-fechado.js';
+import './tela-google.js';
+import { agendarEnvioGoogle, limparCacheGoogle, enviarGoogle } from './app-gcal.js';
 import { formNome, importarArquivo, instalacao, backupAutomatico, backupDrive } from './tela-mais.js';
 import { sincronizar, agendarSync, estadoSync, temSenha } from './app-sync.js';
 import { iniciarWeb, webConectado, entrarComGoogle, travar, temPin, sairDesteComputador } from './app-web.js';
@@ -58,9 +60,9 @@ acoes.webEntrar = async () => {
 acoes.webTravar = () => travar();
 acoes.webSair = () => sairDesteComputador();
 window.__agenda = app; // facilita testes e diagnóstico
-app.aposSalvar = () => { agendarSincronizacao(); agendarSync(); };
+app.aposSalvar = () => { agendarSincronizacao(); agendarSync(); agendarEnvioGoogle(); };
 app.salvarSemSync = () => salvarDados();
-app.aoReceberSync = () => { sincronizarAlarmes(); if (!sheetAberta()) render(); };
+app.aoReceberSync = () => { sincronizarAlarmes(); agendarEnvioGoogle(2000); if (!sheetAberta()) render(); };
 app.aoMudarSync = () => { rodapeNav(); if (app.st.tab === 'mais' && !sheetAberta()) render(); };
 addEventListener('pagehide', () => sincronizarAlarmes());
 app.erroSalvar = () => aviso('Não foi possível salvar. Exporte um backup.');
@@ -119,12 +121,13 @@ async function iniciar() {
   render();
   verificar(); sincronizarAlarmes(); setTimeout(() => { backupAutomatico(); backupDrive(); }, 2000);
   setTimeout(sincronizar, 1200);
+  setTimeout(() => enviarGoogle(), 4000); // mantém o Google Agenda em dia (janela de 60 dias anda todo dia)
   if (origem === 'v1') aviso('Seus dados foram migrados para a nova versão');
   if (!app.db.cfg.boas) setTimeout(formNome, 300);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { sincronizarAlarmes(); sincronizar(); return; } // garante alarmes e envia as alterações antes de o app ir para o fundo
-    verificar(); sincronizarAlarmes(); backupAutomatico(); backupDrive(); sincronizar();
+    limparCacheGoogle(); verificar(); sincronizarAlarmes(); backupAutomatico(); backupDrive(); sincronizar();
     if (!sheetAberta() && (app.st.tab === 'inicio' || app.st.tab === 'agenda')) render();
   });
   let diaAtual = today();

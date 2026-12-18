@@ -3,6 +3,8 @@ import { $, esc, ic, uid, clone, today, addDays, parse, fmtLong, fmtShort, fmtRe
 import { app, salvar, servico, paciente, tocar, marcarDesfazer, registrarExclusao, evolucaoDaSessao, gravarEvolucao } from './app-dados.js';
 import { ocorrencias, ocorrenciasDoDia, ocorrencia, chavesEmConflito, conflitosDe, evTitulo, passaFiltro, aberta, ordTarefa, atrasada, periodosDoDia, diaFechado, turnosDoDia, fechadosDe } from './app-regras.js';
 import { faixaFechado } from './tela-fechado.js';
+import { listaComExternos, qtdExternos } from './tela-google.js';
+import { externosDoDia } from './app-gcal.js';
 import { acoes, forms, telas, aoMudar, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, vazio, opcoesServico, campoNovoServico, servicoDoForm, cabecalhoTela, corServico, abrirEnvio } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
 
@@ -49,9 +51,10 @@ function listaDia(day, comTarefas = true) {
   const ts = comTarefas ? app.db.tarefas.filter(t => aberta(t) && t.prazo === day && passaFiltro(t)).sort(ordTarefa) : [];
   let h = faixaFeriado(day);
   if (conf.size) h += `<div class="banner">${ic('alert')}<span>Há compromissos com <b>horários sobrepostos</b> neste dia.</span></div>`;
-  if (ocs.length) h += `<div class="list">${ocs.map(o => cartaoOcorrencia(o, conf)).join('')}</div>`;
+  const nx = qtdExternos(day);
+  if (ocs.length || nx) h += `<div class="list">${listaComExternos(ocs, day, conf)}</div>`;
   if (ts.length) h += `<h2>Tarefas com prazo neste dia</h2><div class="list">${ts.map(linhaTarefa).join('')}</div>`;
-  return { html: h, vazio: !ocs.length && !ts.length, n: ocs.length, nt: ts.length, fer: fer(day) || (periodosDoDia(day).length ? { nome: '' } : null), fech: diaFechado(day) };
+  return { html: h, vazio: !ocs.length && !ts.length && !nx, n: ocs.length, nt: ts.length, fer: fer(day) || (periodosDoDia(day).length ? { nome: '' } : null), fech: diaFechado(day) };
 }
 function vDia() {
   const d = st().dia, t0 = today();
@@ -131,7 +134,7 @@ function vMes() {
     if (i === 35 && day > m1) break;
     const os = ocs.filter(o => o.data === day), cs = [...new Set(os.map(o => corServico(o.ev.servico)))].slice(0, 3);
     cel += `<button class="mc ${day.slice(0, 7) !== d.slice(0, 7) ? 'fora' : ''} ${day === d ? 'sel' : ''} ${day === t0 ? 'hoje' : ''} ${fer(day) && !fer(day).facultativo ? 'fer' : ''} ${diaFechado(day) ? 'fech' : ''}" data-act="agMesDia" data-day="${day}"><b>${parse(day).getDate()}</b>
-    <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}
+    <i class="dots">${cs.map(c => `<i style="--c:${c}"></i>`).join('')}${(nx => nx ? '<i class="gx"></i>' : '')(day.slice(0, 7) === d.slice(0, 7) ? externosDoDia(day).length : 0)}</i>${os.length ? `<small>${os.length}</small>` : prazo[day] ? `<small class="tp">${prazo[day]}t</small>` : ''}
     <span class="mc-l">${os.filter(o => !o.skip).sort((a, b) => a.ini.localeCompare(b.ini)).slice(0, 3).map(o => `<em style="--c:${corServico(o.ev.servico)}">${o.ini} ${esc(evTitulo(o.ev))}</em>`).join('')}${os.length > 3 ? `<em class="mais">+${os.length - 3}</em>` : ''}</span></button>`;
   }
   const l = listaDia(d);
@@ -265,9 +268,12 @@ aoMudar.push((el) => {
 export function checarConflito(f, cand, ignorarId) {
   if (f.dataset.ok) return false;
   const cs = conflitosDe(cand, ignorarId), fx = fechadosDe(cand);
-  if (!cs.length && !fx.length) return false;
+  const mm = s => { const [a, b] = String(s || '0:0').split(':').map(Number); return a * 60 + (b || 0); };
+  const ci = mm(cand.ini), cf = cand.fim && cand.fim > cand.ini ? mm(cand.fim) : ci + 1;
+  const gx = externosDoDia(cand.data).filter(e => !e.diaTodo && mm(e.hIni) < cf && ci < mm(e.hFim));
+  if (!cs.length && !fx.length && !gx.length) return false;
   const box = f.querySelector('.conflito');
-  box.innerHTML = `${ic('alert')}<div>${fx.length ? `<b>Agenda fechada</b>${fx.slice(0, 3).map(x => `<div>${fmtShort(x.o.data)} ${x.o.ini}: ${esc(x.motivo)}</div>`).join('')}${fx.length > 3 ? `<div>e mais ${fx.length - 3}…</div>` : ''}` : ''}${cs.length ? `<b${fx.length ? ' style="display:block;margin-top:6px"' : ''}>Conflito de horário</b>${cs.slice(0, 3).map(o => `<div>${esc(evTitulo(o.ev, false))} · ${fmtShort(o.data)} ${o.ini}${o.fim ? '–' + o.fim : ''}</div>`).join('')}${cs.length > 3 ? `<div>e mais ${cs.length - 3}…</div>` : ''}` : ''}</div>`;
+  box.innerHTML = `${ic('alert')}<div>${fx.length ? `<b>Agenda fechada</b>${fx.slice(0, 3).map(x => `<div>${fmtShort(x.o.data)} ${x.o.ini}: ${esc(x.motivo)}</div>`).join('')}${fx.length > 3 ? `<div>e mais ${fx.length - 3}…</div>` : ''}` : ''}${gx.length ? `<b${fx.length ? ' style="display:block;margin-top:6px"' : ''}>Conflito com o Google Agenda</b>${gx.slice(0, 3).map(e => `<div>${esc(e.titulo)} · ${e.hIni}–${e.hFim}</div>`).join('')}` : ''}${cs.length ? `<b${fx.length || gx.length ? ' style="display:block;margin-top:6px"' : ''}>Conflito de horário</b>${cs.slice(0, 3).map(o => `<div>${esc(evTitulo(o.ev, false))} · ${fmtShort(o.data)} ${o.ini}${o.fim ? '–' + o.fim : ''}</div>`).join('')}${cs.length > 3 ? `<div>e mais ${cs.length - 3}…</div>` : ''}` : ''}</div>`;
   box.hidden = false;
   f.dataset.ok = '1';
   f.querySelector('[type=submit]').textContent = 'Salvar mesmo assim';

@@ -481,3 +481,15 @@ body.travado main,body.travado #nav,body.travado #fab,body.travado #sheetWrap{fi
 .exp-dia.off .exp-nome{color:var(--mute);font-weight:500}
 .sl-fech{overflow:hidden}
 .sl-fech b,.sl-fech span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Google Agenda */
+.card.ev.ext{background:color-mix(in srgb,var(--c) 7%,var(--card));border-style:dashed}
+.card.ev.ext .time .dt{font-size:.72rem;font-weight:600;color:var(--mute)}
+.g-tag{display:inline-flex;align-items:center;gap:3px;font-weight:600}
+.g-tag svg{width:12px;height:12px}
+.dots i.gx{background:transparent;border:1.5px solid var(--mute)}
+.g-ag{cursor:pointer}
+.g-ag input{width:20px;height:20px;accent-color:var(--acc)}
+.g-cor{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.g-det h3{margin:4px 0 10px;font-size:1.1rem}
+.g-det p{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--mute)}
+.g-det p svg{width:16px;height:16px}

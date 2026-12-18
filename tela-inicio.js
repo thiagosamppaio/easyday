@@ -2,6 +2,7 @@
 import { esc, ic, uid, today, addDays, fmtLong, fmtShort, fmtRel, fmtHoras, addMin, minutos, DOW, PRIO, plural, diasSemBackup, naoAconteceu, feriado, textoFeriado } from './app-util.js';
 import { app, salvar, servico, tocar } from './app-dados.js';
 import { ocorrenciasDoDia, chavesEmConflito, conflitosDe, aberta, atrasada, venceEmBreve, ordTarefa, passaFiltro, resumo, semanaAtual, interpretar, evTitulo, hist } from './app-regras.js';
+import { listaComExternos, qtdExternos } from './tela-google.js';
 import { acoes, forms, telas, aoDigitar, abrirFolha, fecharFolha, cabecalho, aviso, chips, cartaoOcorrencia, linhaTarefa, saudacao, cabecalhoTela } from './app-ui.js';
 import { pedirPermissao } from './app-notif.js';
 import { formTarefa } from './tela-tarefas.js';
@@ -33,9 +34,10 @@ function render() {
    <button class="tile ${atr.length ? 'alerta' : ''}" data-act="irTarefas" data-periodo="atrasadas"><b>${atr.length}</b><span>atrasada${atr.length === 1 ? '' : 's'}</span></button>
    <button class="tile ok" data-act="irTarefas" data-status="concluidas"><b>${conclHoje}</b><span>concluída${conclHoje === 1 ? '' : 's'} hoje</span></button></div>`;
 
-  const blocoHoje = ocs.length ? `<section class="painel"><div class="ph"><h2>Agenda de hoje</h2><button class="link" data-act="irAgendaHoje">Abrir</button></div>
+  const nxHoje = qtdExternos(t0);
+  const blocoHoje = ocs.length || nxHoje ? `<section class="painel"><div class="ph"><h2>Agenda de hoje</h2><button class="link" data-act="irAgendaHoje">Abrir</button></div>
     ${conf.size ? `<div class="banner sm">${ic('alert')}<span>Há horários sobrepostos hoje.</span></div>` : ''}
-    <div class="list">${ocs.slice(0, 6).map(o => cartaoOcorrencia(o, conf)).join('')}</div>${ocs.length > 6 ? `<button class="link mais" data-act="irAgendaHoje">+ ${ocs.length - 6} na agenda</button>` : ''}</section>` : '';
+    <div class="list">${nxHoje ? listaComExternos(ocs, t0, conf) : ocs.slice(0, 6).map(o => cartaoOcorrencia(o, conf)).join('')}</div>${!nxHoje && ocs.length > 6 ? `<button class="link mais" data-act="irAgendaHoje">+ ${ocs.length - 6} na agenda</button>` : ''}</section>` : '';
 
   const atencao = [...atr.slice(0, 4), ...hoje.slice(0, 4), ...breve.slice(0, 3)];
   const blocoTarefas = atencao.length ? `<section class="painel"><div class="ph"><h2>Tarefas que pedem atenção</h2><button class="link" data-act="irTarefas">Ver todas</button></div>
